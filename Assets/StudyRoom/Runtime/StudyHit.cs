@@ -6,7 +6,7 @@ namespace SpatialStudyRoom
     {
         None, Task, Timer, Reset, Card, Known, Unknown, Ambient, Language, Exit, NextCard, ResetLayout,
         TaskMode, TaskPage, AddTask, DeleteTask, DeckPage, AddDeck, RenameDeck, DeleteDeck, CardPage,
-        AddCard, EditCard, DeleteCard, TextConfirm, TextCancel
+        AddCard, EditCard, DeleteCard, TextConfirm, TextCancel, RenameTask
     }
 
     public sealed class StudyHit : MonoBehaviour

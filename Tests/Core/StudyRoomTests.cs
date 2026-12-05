@@ -4,19 +4,69 @@ using Xunit;
 
 public sealed class StudyRoomTests
 {
+    [Theory]
+    [InlineData(true, CardStatus.Known)]
+    [InlineData(false, CardStatus.Unknown)]
+    public void HiddenAnswerCannotChangeScheduleOrStatus(bool known, CardStatus expected)
+    {
+        var journal = new StudyJournal("2026-12-05");
+        var deck = journal.Decks[0];
+        var card = deck.Cards[0];
+        Assert.False(card.CanGrade(journal.Day, answerVisible: false));
+        Assert.False(journal.ReviewCard(deck, card, known, answerVisible: false));
+        Assert.Equal(CardStatus.Unreviewed, card.Status);
+        Assert.Null(card.DueDate);
+        Assert.True(card.CanGrade(journal.Day, answerVisible: true));
+        Assert.True(journal.ReviewCard(deck, card, known, answerVisible: true));
+        Assert.Equal(expected, card.Status);
+        Assert.Equal("2026-12-06", card.DueDate);
+        Assert.False(card.CanGrade(journal.Day, answerVisible: true));
+    }
+
+    [Fact]
+    public void RenamingCompletedTaskPreservesCompletionAndSurvivesReload()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        Assert.True(journal.AddTask("Read notes"));
+        var task = Assert.Single(journal.PersonalTasks);
+        Assert.True(journal.ToggleTask(task));
+        Assert.False(journal.RenameTask(task, " "));
+        Assert.Equal("Read notes", task.Title);
+        Assert.True(journal.RenameTask(task, "  Review notes  "));
+        var loaded = Assert.Single(StudyJournal.Load(journal.Serialize(), journal.Day).PersonalTasks);
+        Assert.Equal("Review notes", loaded.Title);
+        Assert.True(loaded.Done);
+    }
+
+    [Fact]
+    public void CancelingTaskDeletionPreservesExactTargetAndStaleEditsAreRejected()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        journal.AddTask("Same title");
+        journal.AddTask("Same title");
+        var first = journal.PersonalTasks[0];
+        var second = journal.PersonalTasks[1];
+        Assert.False(journal.DeleteTask(second, confirmed: false));
+        Assert.Same(second, journal.PersonalTasks[1]);
+        Assert.True(journal.DeleteTask(second, confirmed: true));
+        Assert.Same(first, Assert.Single(journal.PersonalTasks));
+        Assert.False(journal.RenameTask(second, "Stale rename"));
+        Assert.Equal("Same title", first.Title);
+    }
+
     [Fact]
     public void RoomQueueFindsOldestDueInAnotherDeckBeforeNewCards()
     {
         var journal = new StudyJournal("2026-12-05");
         var other = journal.CreateDeck("Physics");
         journal.AddCard(other, "Prompt", "Answer");
-        journal.ReviewCard(other, other.Cards[0], true);
+        journal.ReviewCard(other, other.Cards[0], true, answerVisible: true);
         journal.StartDay("2026-12-07");
         var queue = journal.GetReviewQueue();
         Assert.Equal(7, queue.DueCount);
         Assert.Equal(1, queue.DeckIndex);
         Assert.Same(other.Cards[0], queue.Card);
-        journal.ReviewCard(other, queue.Card, true);
+        journal.ReviewCard(other, queue.Card, true, answerVisible: true);
         queue = journal.GetReviewQueue();
         Assert.Equal(6, queue.DueCount);
         Assert.Equal(0, queue.DeckIndex);
@@ -33,12 +83,12 @@ public sealed class StudyRoomTests
         var second = journal.CreateDeck("Second");
         journal.AddCard(first, "One", "1");
         journal.AddCard(second, "Two", "2");
-        journal.ReviewCard(first, first.Cards[0], true);
-        journal.ReviewCard(second, second.Cards[0], true);
+        journal.ReviewCard(first, first.Cards[0], true, answerVisible: true);
+        journal.ReviewCard(second, second.Cards[0], true, answerVisible: true);
         journal.StartDay("2026-12-06");
         Assert.Equal(0, journal.GetReviewQueue().DeckIndex);
-        journal.ReviewCard(first, first.Cards[0], true);
-        journal.ReviewCard(second, second.Cards[0], false);
+        journal.ReviewCard(first, first.Cards[0], true, answerVisible: true);
+        journal.ReviewCard(second, second.Cards[0], false, answerVisible: true);
         var queue = journal.GetReviewQueue();
         Assert.Equal(0, queue.DueCount);
         Assert.Null(queue.Card);
@@ -93,11 +143,11 @@ public sealed class StudyRoomTests
         var journal = new StudyJournal("2026-12-05");
         var deck = journal.Decks[0];
         var card = deck.Cards[0];
-        Assert.True(journal.ReviewCard(deck, card, true));
-        Assert.False(journal.ReviewCard(deck, card, true));
+        Assert.True(journal.ReviewCard(deck, card, true, answerVisible: true));
+        Assert.False(journal.ReviewCard(deck, card, true, answerVisible: true));
         Assert.Equal(5, deck.DueCount(journal.Day));
         journal.StartDay("2026-12-06");
-        Assert.True(journal.ReviewCard(deck, card, false));
+        Assert.True(journal.ReviewCard(deck, card, false, answerVisible: true));
         Assert.Equal(CardStatus.Unknown, card.Status);
         Assert.Equal(5, deck.DueCount(journal.Day));
     }
@@ -107,7 +157,7 @@ public sealed class StudyRoomTests
     {
         var journal = new StudyJournal("2026-12-05") { Ambient = true, Language = StudyLanguage.English };
         journal.ToggleTask(1);
-        journal.ReviewCard(journal.Decks[0], journal.Decks[0].Cards[3], false);
+        journal.ReviewCard(journal.Decks[0], journal.Decks[0].Cards[3], false, answerVisible: true);
         journal.CompleteFocus(1500);
         var json = journal.Serialize();
         Assert.True(StudyJournal.Load(json, "2026-12-05").IsTaskDone(1));
@@ -152,7 +202,7 @@ public sealed class StudyRoomTests
         var journal = new StudyJournal("2026-12-05");
         var deck = journal.Decks[0];
         Assert.Same(deck.Cards[0], deck.NextDue(journal.Day));
-        Assert.True(journal.ReviewCard(deck, deck.Cards[1], false));
+        Assert.True(journal.ReviewCard(deck, deck.Cards[1], false, answerVisible: true));
         Assert.Equal("2026-12-06", deck.NextFutureDate(journal.Day));
         Assert.Same(deck.Cards[0], deck.NextDue(journal.Day));
         journal.StartDay("2026-12-07");
@@ -164,7 +214,7 @@ public sealed class StudyRoomTests
     {
         var backup = new StudyJournal("2026-12-05");
         backup.ToggleTask(0);
-        backup.ReviewCard(backup.Decks[0], backup.Decks[0].Cards[0], true);
+        backup.ReviewCard(backup.Decks[0], backup.Decks[0].Cards[0], true, answerVisible: true);
         backup.CompleteFocus(1500);
         var loaded = StudyJournal.Load("broken JSON", "2026-12-06", backup.Serialize());
         Assert.False(loaded.IsTaskDone(0));
@@ -218,7 +268,7 @@ public sealed class StudyRoomTests
         var task = Assert.Single(loaded.PersonalTasks);
         Assert.Equal("复习物理", task.Title);
         Assert.True(task.Done);
-        Assert.True(loaded.DeleteTask(task));
+        Assert.True(loaded.DeleteTask(task, confirmed: true));
         Assert.Empty(StudyJournal.Load(loaded.Serialize(), loaded.Day).PersonalTasks);
     }
 
@@ -239,7 +289,7 @@ public sealed class StudyRoomTests
         Assert.Equal("改题", card.Front(StudyLanguage.English));
         Assert.Equal("改答案", card.Back(StudyLanguage.Chinese));
         Assert.True(loaded.DeleteCard(deck, card));
-        Assert.False(loaded.ReviewCard(deck, card, true));
+        Assert.False(loaded.ReviewCard(deck, card, true, answerVisible: true));
         Assert.Null(deck.NextDue(loaded.Day));
         Assert.True(loaded.DeleteDeck(deck));
         Assert.Single(StudyJournal.Load(loaded.Serialize(), loaded.Day).Decks);
@@ -251,18 +301,18 @@ public sealed class StudyRoomTests
         var journal = new StudyJournal("2026-12-31");
         var deck = journal.Decks[0];
         var card = deck.Cards[0];
-        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.True(journal.ReviewCard(deck, card, true, answerVisible: true));
         Assert.Equal("2027-01-01", card.DueDate);
         journal.StartDay("2027-01-01");
-        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.True(journal.ReviewCard(deck, card, true, answerVisible: true));
         Assert.Equal("2027-01-04", card.DueDate);
         journal.StartDay("2027-01-04");
-        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.True(journal.ReviewCard(deck, card, true, answerVisible: true));
         Assert.Equal("2027-01-11", card.DueDate);
         journal.StartDay("2027-01-11");
-        Assert.True(journal.ReviewCard(deck, card, false));
+        Assert.True(journal.ReviewCard(deck, card, false, answerVisible: true));
         journal.StartDay("2027-01-12");
-        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.True(journal.ReviewCard(deck, card, true, answerVisible: true));
         Assert.Equal("2027-01-13", card.DueDate);
     }
 

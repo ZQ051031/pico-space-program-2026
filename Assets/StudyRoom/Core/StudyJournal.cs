@@ -74,7 +74,15 @@ namespace SpatialStudyRoom.Core
             return true;
         }
 
-        public bool DeleteTask(PersonalTask task) => personalTasks.Remove(task);
+        public bool RenameTask(PersonalTask task, string title)
+        {
+            title = title?.Trim();
+            if (!ValidText(title) || !personalTasks.Contains(task)) return false;
+            task.Rename(title);
+            return true;
+        }
+
+        public bool DeleteTask(PersonalTask task, bool confirmed) => confirmed && personalTasks.Remove(task);
 
         public StudyDeck CreateDeck(string name)
         {
@@ -123,8 +131,8 @@ namespace SpatialStudyRoom.Core
         }
 
         public bool DeleteCard(StudyDeck deck, StudyCard card) => decks.Contains(deck) && deck.Delete(card);
-        public bool ReviewCard(StudyDeck deck, StudyCard card, bool known) =>
-            ContainsCard(deck, card) && card.Review(known, day);
+        public bool ReviewCard(StudyDeck deck, StudyCard card, bool known, bool answerVisible) =>
+            ContainsCard(deck, card) && card.Review(known, day, answerVisible);
 
         public ReviewQueue GetReviewQueue()
         {

@@ -20,6 +20,7 @@ namespace SpatialStudyRoom.Core
 
         internal PersonalTask(string title) => Title = title;
         internal void Toggle() => Done = !Done;
+        internal void Rename(string title) => Title = title;
     }
 
     [DataContract]
@@ -46,6 +47,7 @@ namespace SpatialStudyRoom.Core
             StudyText.Pick(language, StudyText.BackZh[templateIndex], StudyText.BackEn[templateIndex]);
         public string DueDate => due;
         public bool IsDue(string today) => due == null || string.CompareOrdinal(due, today) <= 0;
+        public bool CanGrade(string today, bool answerVisible) => answerVisible && IsDue(today);
 
         internal bool ComesBefore(StudyCard other) => other == null || due != null &&
             (other.due == null || string.CompareOrdinal(due, other.due) < 0);
@@ -67,9 +69,9 @@ namespace SpatialStudyRoom.Core
 
         internal void Migrate(CardStatus status) => Status = status;
 
-        internal bool Review(bool known, string today)
+        internal bool Review(bool known, string today, bool answerVisible)
         {
-            if (!IsDue(today) || !LocalDate.Parse(today, out var date)) return false;
+            if (!CanGrade(today, answerVisible) || !LocalDate.Parse(today, out var date)) return false;
             var interval = known ? Intervals[Math.Min(level, Intervals.Length - 1)] : 1;
             level = known ? Math.Min(level + 1, Intervals.Length) : 0;
             Status = known ? CardStatus.Known : CardStatus.Unknown;

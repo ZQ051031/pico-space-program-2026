@@ -21,6 +21,8 @@ namespace SpatialStudyRoom
         private const string BackupKey = SaveKey + "-backup";
         public Caption[] Captions;
         public Text[] Tasks;
+        public Text[] TaskRenameLabels;
+        public Text[] TaskDeleteLabels;
         public Text TaskModeLabel;
         public Text TaskPageLabel;
         public Text[] CardFront;
@@ -50,18 +52,22 @@ namespace SpatialStudyRoom
         private readonly bool[] reversed = new bool[StudyJournal.CardCount];
         private readonly float[] angles = new float[StudyJournal.CardCount];
         private StudyCard selectedCard;
+        private int selectedSlot = -1;
+        private bool AnswerVisible => selectedSlot >= 0 && reversed[selectedSlot] && angles[selectedSlot] == 180f;
         private StudyDeck Deck => deckIndex < journal.Decks.Count ? journal.Decks[deckIndex] : null;
         private int deckIndex;
         private int cardPage;
         private int taskPage;
         private bool personal;
+        private PersonalTask editingTask;
         private StudyAction editing;
         private string entry;
         private string draftFront;
         private bool enteringBack;
         private TouchScreenKeyboard nativeKeyboard;
         private Keyboard physicalKeyboard;
-        private bool ConfirmingDelete => editing == StudyAction.DeleteDeck || editing == StudyAction.DeleteCard;
+        private bool ConfirmingDelete => editing == StudyAction.DeleteDeck || editing == StudyAction.DeleteCard ||
+            editing == StudyAction.DeleteTask;
         private int lastSecond = -1;
         private int visibleSegments = -1;
         private double nextDayCheck;
@@ -92,6 +98,7 @@ namespace SpatialStudyRoom
                 if (angles[i] == target) continue;
                 angles[i] = Mathf.MoveTowards(angles[i], target, 660f * Time.unscaledDeltaTime);
                 CardFaces[i].localRotation = Quaternion.Euler(0f, angles[i], 0f);
+                if (i == selectedSlot && angles[i] == 180f) UpdateGradeControls();
             }
             if (now < nextDayCheck) return;
             nextDayCheck = now + 15;
@@ -135,9 +142,10 @@ namespace SpatialStudyRoom
                     taskPage = (taskPage + 1) % TaskPages;
                     break;
                 case StudyAction.DeleteTask:
-                    journal.DeleteTask(journal.PersonalTasks[taskPage * Tasks.Length + index]);
-                    taskPage = Math.Min(taskPage, TaskPages - 1);
-                    break;
+                case StudyAction.RenameTask:
+                    editingTask = journal.PersonalTasks[taskPage * Tasks.Length + index];
+                    BeginEntry(action);
+                    return;
                 case StudyAction.Timer:
                     timer.Toggle(now);
                     SaveTimer(now);
@@ -151,6 +159,7 @@ namespace SpatialStudyRoom
                     return;
                 case StudyAction.Card:
                     selectedCard = CardInSlot(index);
+                    selectedSlot = index;
                     reversed[index] = !reversed[index];
                     UpdateSummary();
                     return;
@@ -162,7 +171,12 @@ namespace SpatialStudyRoom
                         deckIndex = queue.DeckIndex;
                         selectedCard = queue.Card;
                         for (var i = 0; i < Deck.Cards.Count; i++)
-                            if (Deck.Cards[i] == selectedCard) { cardPage = i / CardFront.Length; break; }
+                            if (Deck.Cards[i] == selectedCard)
+                            {
+                                cardPage = i / CardFront.Length;
+                                selectedSlot = i % CardFront.Length;
+                                break;
+                            }
                         ClearFlips();
                     }
                     break;
@@ -176,7 +190,7 @@ namespace SpatialStudyRoom
                 case StudyAction.Known:
                 case StudyAction.Unknown:
                     journal.StartDay(Today());
-                    journal.ReviewCard(Deck, selectedCard, action == StudyAction.Known);
+                    journal.ReviewCard(Deck, selectedCard, action == StudyAction.Known, AnswerVisible);
                     break;
                 case StudyAction.AddTask:
                 case StudyAction.AddDeck:
@@ -218,7 +232,8 @@ namespace SpatialStudyRoom
             switch (action)
             {
                 case StudyAction.Task: return !personal || taskPage * Tasks.Length + index < journal.PersonalTasks.Count;
-                case StudyAction.DeleteTask: return personal && taskPage * Tasks.Length + index < journal.PersonalTasks.Count;
+                case StudyAction.DeleteTask:
+                case StudyAction.RenameTask: return personal && taskPage * Tasks.Length + index < journal.PersonalTasks.Count;
                 case StudyAction.AddTask: return journal.PersonalTasks.Count < StudyJournal.MaxTasks;
                 case StudyAction.AddDeck: return journal.Decks.Count < StudyJournal.MaxDecks;
                 case StudyAction.DeckPage: return journal.Decks.Count > 1;
@@ -229,9 +244,9 @@ namespace SpatialStudyRoom
                 case StudyAction.RenameDeck: return Deck != null;
                 case StudyAction.AddCard: return Deck != null && Deck.Cards.Count < StudyJournal.MaxCards;
                 case StudyAction.EditCard:
-                case StudyAction.DeleteCard:
+                case StudyAction.DeleteCard: return selectedCard != null;
                 case StudyAction.Known:
-                case StudyAction.Unknown: return selectedCard != null;
+                case StudyAction.Unknown: return selectedCard?.CanGrade(journal.Day, AnswerVisible) == true;
                 case StudyAction.TextConfirm:
                 case StudyAction.TextCancel: return false;
                 default: return true;
@@ -258,6 +273,7 @@ namespace SpatialStudyRoom
         {
             cardPage = page;
             selectedCard = null;
+            selectedSlot = -1;
             ClearFlips();
         }
 
@@ -265,7 +281,8 @@ namespace SpatialStudyRoom
         {
             editing = action;
             enteringBack = false;
-            entry = action == StudyAction.RenameDeck ? Deck.Name(journal.Language) :
+            entry = action == StudyAction.RenameTask ? editingTask.Title :
+                action == StudyAction.RenameDeck ? Deck.Name(journal.Language) :
                 action == StudyAction.EditCard ? selectedCard.Front(journal.Language) : "";
             TextDialog.SetActive(true);
             OpenEntry();
@@ -275,7 +292,9 @@ namespace SpatialStudyRoom
         {
             switch (editing)
             {
-                case StudyAction.AddTask: DialogTitle.text = Say("任务名称", "Task name"); break;
+                case StudyAction.AddTask:
+                case StudyAction.RenameTask: DialogTitle.text = Say("任务名称", "Task name"); break;
+                case StudyAction.DeleteTask: DialogTitle.text = Say("删除这项任务？", "Delete this task?"); break;
                 case StudyAction.AddDeck:
                 case StudyAction.RenameDeck: DialogTitle.text = Say("卡组名称", "Deck name"); break;
                 case StudyAction.DeleteDeck: DialogTitle.text = Say("删除此卡组及所有卡片？", "Delete this deck and all its cards?"); break;
@@ -333,7 +352,7 @@ namespace SpatialStudyRoom
 
         private void ShowEntry()
         {
-            DialogValue.text = ConfirmingDelete ? "" : string.IsNullOrEmpty(entry) ?
+            DialogValue.text = ConfirmingDelete ? editingTask?.Title ?? "" : string.IsNullOrEmpty(entry) ?
                 Say("可使用实体键盘", "A physical keyboard also works") : entry;
         }
 
@@ -353,6 +372,13 @@ namespace SpatialStudyRoom
             }
             switch (editing)
             {
+                case StudyAction.RenameTask:
+                    journal.RenameTask(editingTask, entry);
+                    break;
+                case StudyAction.DeleteTask:
+                    journal.DeleteTask(editingTask, confirmed: true);
+                    taskPage = Math.Min(taskPage, TaskPages - 1);
+                    break;
                 case StudyAction.AddTask:
                     if (journal.AddTask(entry))
                     {
@@ -416,6 +442,7 @@ namespace SpatialStudyRoom
         private void EndEntry()
         {
             CloseKeyboard();
+            editingTask = null;
             editing = StudyAction.None;
             TextDialog.SetActive(false);
         }
@@ -433,6 +460,9 @@ namespace SpatialStudyRoom
             for (var i = 0; i < Tasks.Length; i++)
             {
                 var index = taskPage * Tasks.Length + i;
+                var editable = personal && index < journal.PersonalTasks.Count;
+                TaskRenameLabels[i].text = editable ? Say("改名", "Edit") : "";
+                TaskDeleteLabels[i].text = editable ? "×" : "";
                 Tasks[i].text = !personal ? (journal.IsTaskDone(i) ? "✓  " : "○  ") +
                     Say(StudyText.TasksZh[i], StudyText.TasksEn[i]) : index < journal.PersonalTasks.Count ?
                     (journal.PersonalTasks[index].Done ? "✓  " : "○  ") + journal.PersonalTasks[index].Title :
@@ -474,12 +504,17 @@ namespace SpatialStudyRoom
             }
             NextLabel.text = queue.DueCount == 0 ? Say("暂无到期", "None due") : Say("跨组复习", "Review all decks");
             NextLabel.color = queue.DueCount == 0 ? InactiveInk : ActiveInk;
-            foreach (var label in MarkLabels)
-                label.color = selectedCard != null && selectedCard.IsDue(journal.Day) ? ActiveInk : InactiveInk;
-            SelectionLabel.text = total == 0 ? Say("新增卡片开始", "Add a card to begin") :
+            UpdateGradeControls();
+        }
+
+        private void UpdateGradeControls()
+        {
+            var canGrade = selectedCard?.CanGrade(journal.Day, AnswerVisible) == true;
+            foreach (var label in MarkLabels) label.color = canGrade ? ActiveInk : InactiveInk;
+            SelectionLabel.text = (Deck?.Cards.Count ?? 0) == 0 ? Say("新增卡片开始", "Add a card to begin") :
                 selectedCard == null ? Say("选择卡片或开始复习", "Select a card or review") :
                 selectedCard.Front(journal.Language) + "  ·  " + (selectedCard.IsDue(journal.Day) ?
-                    Say("已到期", "Due") : selectedCard.DueDate);
+                    canGrade ? Say("请选择评分", "Choose a grade") : Say("翻面后评分", "Flip to grade") : selectedCard.DueDate);
         }
 
         private static readonly Color32 ActiveInk = new Color32(244, 249, 235, 255);

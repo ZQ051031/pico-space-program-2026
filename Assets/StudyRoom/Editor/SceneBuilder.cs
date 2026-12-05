@@ -85,13 +85,18 @@ namespace SpatialStudyRoom.Editor
                 view.TaskModeLabel = Button(tasks, "Toggle task list", -0.07f, 0.082f, 0.38f, 0.043f, StudyAction.TaskMode);
                 Caption(Button(tasks, "Add task", 0.20f, 0.082f, 0.15f, 0.043f, StudyAction.AddTask), "新增", "Add");
                 view.Tasks = new Text[StudyJournal.TaskCount];
+                view.TaskRenameLabels = new Text[view.Tasks.Length];
+                view.TaskDeleteLabels = new Text[view.Tasks.Length];
                 for (var i = 0; i < view.Tasks.Length; i++)
                 {
                     var y = 0.032f - i * 0.050f;
-                    view.Tasks[i] = Button(tasks, "Task " + (i + 1), -0.035f, y, 0.48f, 0.045f, StudyAction.Task, i);
+                    view.Tasks[i] = Button(tasks, "Task " + (i + 1), -0.095f, y, 0.37f, 0.045f, StudyAction.Task, i);
                     view.Tasks[i].text = "○   " + StudyText.TasksZh[i];
-                    Caption(Button(tasks, "Delete task " + i, 0.24f, y, 0.06f, 0.045f,
-                        StudyAction.DeleteTask, i, clay), "×", "×");
+                    view.TaskRenameLabels[i] = Button(tasks, "Rename task " + i, 0.155f, y, 0.10f, 0.045f,
+                        StudyAction.RenameTask, i);
+                    view.TaskDeleteLabels[i] = Button(tasks, "Delete task " + i, 0.25f, y, 0.07f, 0.045f,
+                        StudyAction.DeleteTask, i, clay);
+                    view.TaskRenameLabels[i].text = view.TaskDeleteLabels[i].text = "";
                 }
                 view.TaskPageLabel = Button(tasks, "Next task page", 0, -0.174f, 0.20f, 0.043f, StudyAction.TaskPage);
 
@@ -121,7 +126,7 @@ namespace SpatialStudyRoom.Editor
                 Fixed(room, "学习卡片  /  点按翻面", "FLASHCARDS  /  TAP TO FLIP", -0.56f, -0.010f, 0.96f, 0.054f, 32);
                 view.CardPageLabel = Button(room, "Next card page", 0.08f, -0.010f, 0.22f, 0.051f, StudyAction.CardPage);
                 view.NextLabel = Button(room, "Next due", 0.73f, -0.010f, 0.54f, 0.058f, StudyAction.NextCard);
-                view.NextLabel.text = "下一张";
+                view.NextLabel.text = "跨组复习";
                 view.CardFront = new Text[StudyJournal.CardCount];
                 view.CardBack = new Text[StudyJournal.CardCount];
                 view.CardBadges = new Text[StudyJournal.CardCount];
