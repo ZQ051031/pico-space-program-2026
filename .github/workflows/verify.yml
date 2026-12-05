@@ -1,0 +1,80 @@
+name: Verify Spatial Study Room
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Run study logic tests
+        run: dotnet test Tests/Core/Core.Tests.csproj --configuration Release
+      - name: Download pinned Unity editor references
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/study-unity" "$RUNNER_TEMP/study-input"
+          curl --fail --retry 3 --location \
+            https://download.unity3d.com/download_unity/e1dba0a9aba4/LinuxEditorInstaller/Unity-6000.3.25f1.tar.xz \
+            --output "$RUNNER_TEMP/study-editor.tar.xz"
+          xz -T2 -dc "$RUNNER_TEMP/study-editor.tar.xz" | tar -xf - -C "$RUNNER_TEMP/study-unity" \
+            Editor/Data/Managed Editor/Data/NetStandard \
+            Editor/Data/Resources/PackageManager/BuiltInPackages/com.unity.ugui
+          rm "$RUNNER_TEMP/study-editor.tar.xz"
+          curl --fail --retry 3 --location \
+            https://packages.unity.com/com.unity.inputsystem/-/com.unity.inputsystem-1.20.1.tgz \
+            | tar -xz -C "$RUNNER_TEMP/study-input"
+          git init "$RUNNER_TEMP/study-pico"
+          git -C "$RUNNER_TEMP/study-pico" fetch --depth 1 \
+            https://github.com/Pico-Developer/PICO-Unity-SDK.git a4010e79840d27b66e1dc564784217f7a1ea6654
+          git -C "$RUNNER_TEMP/study-pico" checkout --detach FETCH_HEAD
+      - name: Compile all project assemblies with Roslyn
+        shell: bash
+        run: |
+          python3 tools/compile-check.py \
+            --unity-data "$RUNNER_TEMP/study-unity/Editor/Data" \
+            --input-package "$RUNNER_TEMP/study-input/package" \
+            --pico-sdk "$RUNNER_TEMP/study-pico"
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+    steps:
+      - name: Check whether Unity credentials are configured
+        id: license
+        shell: bash
+        run: |
+          if [[ -n "$UNITY_LICENSE" && -n "$UNITY_EMAIL" && -n "$UNITY_PASSWORD" ]]; then
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::Optional Android build skipped: Unity credentials are not configured.'
+          fi
+      - uses: actions/checkout@v4
+        if: steps.license.outputs.configured == 'true'
+      - name: Build Android APK with GameCI
+        if: steps.license.outputs.configured == 'true'
+        uses: game-ci/unity-builder@v4
+        with:
+          unityVersion: 6000.3.25f1
+          targetPlatform: Android
+          buildMethod: SpatialStudyRoom.Editor.BuildScript.BuildAndroid
+          buildsPath: Builds
+          versioning: None
+      - uses: actions/upload-artifact@v4
+        if: steps.license.outputs.configured == 'true'
+        with:
+          name: SpatialStudyRoom-Android
+          path: Builds/Android/SpatialStudyRoom.apk
+          if-no-files-found: error
