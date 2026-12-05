@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace SpatialStudyRoom
 {
-    public enum StudyAction { None, Task, Timer, Reset, Card, Known, Unknown, Ambient, Language, Exit }
+    public enum StudyAction { None, Task, Timer, Reset, Card, Known, Unknown, Ambient, Language, Exit, NextCard, ResetLayout }
 
     public sealed class StudyHit : MonoBehaviour
     {

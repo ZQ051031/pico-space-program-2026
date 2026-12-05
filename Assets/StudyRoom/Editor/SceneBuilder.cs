@@ -73,7 +73,9 @@ namespace SpatialStudyRoom.Editor
                 pointer.PreviewCamera = preview;
                 Node("Audio Listener", room, 0, 0, -1f).gameObject.AddComponent<AudioListener>();
 
-                Fixed(room, "空间自习室  /  学习工作台", "SPATIAL STUDY ROOM  /  STUDY DESK", -0.42f, 0.60f, 1.34f, 0.06f, 34);
+                Fixed(room, "空间自习室", "SPATIAL STUDY ROOM", -0.56f, 0.60f, 0.94f, 0.06f, 41);
+                Caption(Button(room, "Reset layout", 0.19f, 0.60f, 0.39f, 0.067f, StudyAction.ResetLayout),
+                    "还原布局", "Reset layout");
                 var language = Button(room, "Language", 0.55f, 0.60f, 0.26f, 0.067f, StudyAction.Language);
                 Caption(language, "English", "中文");
                 var exit = Button(room, "Exit", 0.88f, 0.60f, 0.22f, 0.067f, StudyAction.Exit);
@@ -107,13 +109,23 @@ namespace SpatialStudyRoom.Editor
                 };
 
                 Fixed(room, "学习卡片  /  点按翻面，按住拖动", "FLASHCARDS  /  TAP TO FLIP, HOLD TO DRAG", -0.38f, -0.010f, 1.38f, 0.054f, 32);
+                view.NextLabel = Button(room, "Next card", 0.77f, -0.010f, 0.46f, 0.063f, StudyAction.NextCard);
+                view.NextLabel.text = "下一张";
                 view.CardFront = new Text[StudyJournal.CardCount];
                 view.CardBack = new Text[StudyJournal.CardCount];
+                view.CardBadges = new Text[StudyJournal.CardCount];
                 view.CardFaces = new Transform[StudyJournal.CardCount];
-                for (var i = 0; i < StudyJournal.CardCount; i++) Card(room, view, i);
+                pointer.Movable = new Transform[StudyJournal.CardCount + 3];
+                pointer.Movable[0] = tasks;
+                pointer.Movable[1] = timer;
+                pointer.Movable[2] = stats;
+                for (var i = 0; i < StudyJournal.CardCount; i++) pointer.Movable[i + 3] = Card(room, view, i);
                 view.SelectionLabel = Label(room, "点按卡片开始", -0.47f, -0.54f, 1.08f, 0.055f, 32);
-                Caption(Button(room, "Known", 0.43f, -0.54f, 0.28f, 0.07f, StudyAction.Known, color: jade), "已掌握", "Known");
-                Caption(Button(room, "Review again", 0.81f, -0.54f, 0.40f, 0.07f, StudyAction.Unknown, color: clay), "待复习", "Review again");
+                var known = Button(room, "Known", 0.43f, -0.54f, 0.28f, 0.07f, StudyAction.Known, color: jade);
+                var review = Button(room, "Review again", 0.81f, -0.54f, 0.40f, 0.07f, StudyAction.Unknown, color: clay);
+                view.MarkLabels = new[] { known, review };
+                Caption(known, "已掌握", "Known");
+                Caption(review, "待复习", "Review again");
                 view.Captions = captions.ToArray();
             }
 
@@ -123,7 +135,7 @@ namespace SpatialStudyRoom.Editor
                 Block("Panel body", panel, 0, 0, 0.012f, 0.64f, 0.44f, 0.028f, slate);
                 var handle = Block("Drag handle", panel, 0, 0.159f, -0.012f, 0.59f, 0.073f, 0.020f, teal, true);
                 Hit(handle, StudyAction.None, 0, panel);
-                Fixed(panel, zh, en, 0, 0.159f, 0.55f, 0.066f);
+                Fixed(panel, "≡  " + zh, "≡  " + en, 0, 0.159f, 0.55f, 0.066f);
                 return panel;
             }
 
@@ -139,13 +151,14 @@ namespace SpatialStudyRoom.Editor
                     marker.localRotation = Quaternion.Euler(0, 0, -i * 360f / pieces.Length);
                     Block("Track", marker, 0, 0, 0.009f, 0.011f, 0.015f, 0.008f, rim);
                     var progress = Node("Fill", marker, 0, 0, -0.004f);
+                    progress.localScale = Vector3.one * 0.001f;
                     Block("Light", progress, 0, 0, 0, 0.013f, 0.020f, 0.01f, moss);
                     pieces[i] = progress;
                 }
                 return pieces;
             }
 
-            private void Card(Transform room, StudyRoomView view, int index)
+            private Transform Card(Transform room, StudyRoomView view, int index)
             {
                 var card = Node("Flashcard " + (index + 1), room, (index % 3 - 1) * 0.70f, -0.14f - index / 3 * 0.183f, -0.012f);
                 var face = Node("Flip pivot", card, 0, 0);
@@ -154,12 +167,14 @@ namespace SpatialStudyRoom.Editor
                 Block("Back accent", face, 0, 0.055f, 0.018f, 0.53f, 0.006f, 0.007f, moss);
                 var back = Node("Rear", face, 0, 0);
                 back.localRotation = Quaternion.Euler(0, 180f, 0);
-                view.CardFront[index] = Label(face, StudyText.FrontZh[index], 0, 0, 0.55f, 0.075f, 39);
-                view.CardBack[index] = Label(back, StudyText.BackZh[index], 0, 0, 0.55f, 0.095f, 36);
+                view.CardFront[index] = Label(face, StudyText.FrontZh[index], 0, 0.011f, 0.55f, 0.070f, 39);
+                view.CardBack[index] = Label(back, StudyText.BackZh[index], 0, 0.011f, 0.55f, 0.080f, 36);
+                view.CardBadges[index] = Label(card, "未标记", 0, -0.047f, 0.55f, 0.035f, 24);
                 view.CardFaces[index] = face;
                 var collider = card.gameObject.AddComponent<BoxCollider>();
                 collider.size = new Vector3(0.61f, 0.144f, 0.040f);
                 Hit(card, StudyAction.Card, index, card);
+                return card;
             }
 
             private static AudioSource Emitter(Transform room, string name, float x, float volume)

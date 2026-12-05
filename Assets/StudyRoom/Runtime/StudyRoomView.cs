@@ -17,10 +17,12 @@ namespace SpatialStudyRoom
         }
 
         private const string SaveKey = "study-room-journal-v1";
+        private const string BackupKey = SaveKey + "-backup";
         public Caption[] Captions;
         public Text[] Tasks;
         public Text[] CardFront;
         public Text[] CardBack;
+        public Text[] CardBadges;
         public Transform[] CardFaces;
         public Transform[] RingSegments;
         public AudioSource[] AmbientSources;
@@ -30,9 +32,12 @@ namespace SpatialStudyRoom
         public Text StatsLabel;
         public Text ReviewLabel;
         public Text SelectionLabel;
+        public Text NextLabel;
+        public Text[] MarkLabels;
         public Text AmbientLabel;
 
         private StudyJournal journal;
+        private string previousSave;
         private readonly FocusTimer timer = new FocusTimer();
         private readonly bool[] reversed = new bool[StudyJournal.CardCount];
         private readonly float[] angles = new float[StudyJournal.CardCount];
@@ -46,7 +51,8 @@ namespace SpatialStudyRoom
 
         private void Start()
         {
-            journal = StudyJournal.Load(PlayerPrefs.GetString(SaveKey, string.Empty), Today());
+            journal = StudyJournal.Load(PlayerPrefs.GetString(SaveKey), Today(), PlayerPrefs.GetString(BackupKey));
+            previousSave = journal.Serialize();
             ApplyAmbient();
             Refresh();
         }
@@ -110,6 +116,13 @@ namespace SpatialStudyRoom
                     reversed[index] = !reversed[index];
                     UpdateSummary();
                     return;
+                case StudyAction.NextCard:
+                    var next = journal.NextPracticeCard(selectedCard);
+                    if (next < 0) return;
+                    selectedCard = next;
+                    reversed[next] = false;
+                    UpdateSummary();
+                    return;
                 case StudyAction.Known:
                 case StudyAction.Unknown:
                     if (selectedCard < 0) return;
@@ -158,16 +171,30 @@ namespace SpatialStudyRoom
                 "\n" + Say("专注分钟  ", "Focus minutes  ") + (journal.FocusSeconds / 60);
             ReviewLabel.text = Say("已复习 ", "Reviewed ") + (known + unknown) + "/" + StudyJournal.CardCount +
                 "  ·  " + Say("已掌握 ", "Known ") + known;
+            for (var i = 0; i < CardBadges.Length; i++)
+            {
+                var status = journal.CardAt(i);
+                CardBadges[i].color = i == selectedCard ? new Color32(201, 245, 170, 255) :
+                    new Color32(206, 225, 216, 255);
+                CardBadges[i].text = (i == selectedCard ? "→ " : "") + MarkText(status);
+            }
+            NextLabel.text = known == StudyJournal.CardCount ? Say("全部掌握", "All known") :
+                Say("下一张", "Next card");
+            NextLabel.color = known == StudyJournal.CardCount ? InactiveInk : ActiveInk;
+            foreach (var label in MarkLabels) label.color = selectedCard < 0 ? InactiveInk : ActiveInk;
             if (selectedCard < 0)
             {
                 SelectionLabel.text = Say("点按卡片开始", "Tap a card to begin");
                 return;
             }
-            var status = journal.CardAt(selectedCard);
-            var mark = status == CardStatus.Known ? Say("已掌握", "Known") :
-                status == CardStatus.Unknown ? Say("待复习", "Review again") : Say("未标记", "Unmarked");
-            SelectionLabel.text = Say(StudyText.FrontZh[selectedCard], StudyText.FrontEn[selectedCard]) + "  ·  " + mark;
+            SelectionLabel.text = Say(StudyText.FrontZh[selectedCard], StudyText.FrontEn[selectedCard]) +
+                "  ·  " + MarkText(journal.CardAt(selectedCard));
         }
+
+        private static readonly Color32 ActiveInk = new Color32(244, 249, 235, 255);
+        private static readonly Color32 InactiveInk = new Color32(161, 185, 178, 255);
+        private string MarkText(CardStatus status) => status == CardStatus.Known ? Say("已掌握", "Known") :
+            status == CardStatus.Unknown ? Say("待复习", "Review again") : Say("未标记", "Unmarked");
 
         private void UpdateTimerControls()
         {
@@ -205,8 +232,12 @@ namespace SpatialStudyRoom
         private void Save()
         {
             if (journal == null) return;
-            PlayerPrefs.SetString(SaveKey, journal.Serialize());
+            var json = journal.Serialize();
+            if (json == previousSave) return;
+            PlayerPrefs.SetString(BackupKey, previousSave);
+            PlayerPrefs.SetString(SaveKey, json);
             PlayerPrefs.Save();
+            previousSave = json;
         }
 
         private void OnApplicationPause(bool paused)

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
@@ -31,7 +32,26 @@ namespace SpatialStudyRoom.Core
         public void ToggleTask(int index) => tasks[index] = !tasks[index];
         public CardStatus CardAt(int index) => cards[index];
         public void Mark(int index, CardStatus status) => cards[index] = status;
-        public int Count(CardStatus status) => Array.FindAll(cards, c => c == status).Length;
+        public int Count(CardStatus status)
+        {
+            var count = 0;
+            foreach (var card in cards)
+                if (card == status) count++;
+            return count;
+        }
+
+        public int NextPracticeCard(int after)
+        {
+            foreach (var status in PracticeOrder)
+                for (var offset = 1; offset <= cards.Length; offset++)
+                {
+                    var index = (after + offset) % cards.Length;
+                    if (cards[index] == status) return index;
+                }
+            return -1;
+        }
+
+        private static readonly CardStatus[] PracticeOrder = { CardStatus.Unreviewed, CardStatus.Unknown };
 
         public void CompleteFocus(int seconds)
         {
@@ -57,7 +77,14 @@ namespace SpatialStudyRoom.Core
             }
         }
 
-        public static StudyJournal Load(string json, string currentDay)
+        public static StudyJournal Load(string json, string currentDay, string backup = null)
+        {
+            var journal = Read(json) ?? Read(backup) ?? new StudyJournal(currentDay);
+            journal.StartDay(currentDay);
+            return journal;
+        }
+
+        private static StudyJournal Read(string json)
         {
             if (!string.IsNullOrEmpty(json) && json.Length <= 4096)
             {
@@ -67,19 +94,17 @@ namespace SpatialStudyRoom.Core
                     {
                         var loaded = (StudyJournal)new DataContractJsonSerializer(typeof(StudyJournal)).ReadObject(stream);
                         if (loaded != null && loaded.version == 1 &&
+                            DateTime.TryParseExact(loaded.day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) &&
                             loaded.tasks?.Length == TaskCount && loaded.cards?.Length == CardCount &&
                             loaded.sessions >= 0 && loaded.focusSeconds >= 0 &&
                             Enum.IsDefined(typeof(StudyLanguage), loaded.language) &&
                             Array.TrueForAll(loaded.cards, value => Enum.IsDefined(typeof(CardStatus), value)))
-                        {
-                            loaded.StartDay(currentDay);
                             return loaded;
-                        }
                     }
                 }
                 catch (SerializationException) { }
             }
-            return new StudyJournal(currentDay);
+            return null;
         }
     }
 }

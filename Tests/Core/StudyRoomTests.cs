@@ -101,4 +101,50 @@ public sealed class StudyRoomTests
         Assert.Equal("Focus", StudyText.Pick(StudyLanguage.English, "专注", "Focus"));
         Assert.Equal("25:01", StudyText.Clock(1501));
     }
+
+    [Fact]
+    public void PracticePrioritizesUnreviewedThenCyclesBackThroughUnknownCards()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        Assert.Equal(0, journal.NextPracticeCard(-1));
+        for (var i = 0; i < StudyJournal.CardCount; i++) journal.Mark(i, CardStatus.Known);
+        Assert.Equal(-1, journal.NextPracticeCard(5));
+        journal.Mark(1, CardStatus.Unknown);
+        journal.Mark(3, CardStatus.Unreviewed);
+        Assert.Equal(3, journal.NextPracticeCard(4));
+        journal.Mark(3, CardStatus.Known);
+        Assert.Equal(1, journal.NextPracticeCard(4));
+        Assert.Equal(1, journal.NextPracticeCard(1));
+    }
+
+    [Fact]
+    public void MalformedPrimaryRecoversBackupAndStillAppliesDayRollover()
+    {
+        var backup = new StudyJournal("2026-12-05");
+        backup.ToggleTask(0);
+        backup.Mark(0, CardStatus.Known);
+        backup.CompleteFocus(1500);
+        var loaded = StudyJournal.Load("broken JSON", "2026-12-06", backup.Serialize());
+        Assert.False(loaded.IsTaskDone(0));
+        Assert.Equal(CardStatus.Known, loaded.CardAt(0));
+        Assert.Equal(1, loaded.Sessions);
+    }
+
+    [Fact]
+    public void ValidPrimaryTakesPriorityOverBackup()
+    {
+        var primary = new StudyJournal("2026-12-05");
+        var backup = new StudyJournal("2026-12-05");
+        backup.ToggleTask(0);
+        Assert.False(StudyJournal.Load(primary.Serialize(), "2026-12-05", backup.Serialize()).IsTaskDone(0));
+    }
+
+    [Fact]
+    public void JournalWithoutValidDateDoesNotMaskBackup()
+    {
+        var primary = new StudyJournal(null);
+        var backup = new StudyJournal("2026-12-05");
+        backup.ToggleTask(0);
+        Assert.True(StudyJournal.Load(primary.Serialize(), "2026-12-05", backup.Serialize()).IsTaskDone(0));
+    }
 }
