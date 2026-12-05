@@ -107,9 +107,13 @@ namespace SpatialStudyRoom.Editor
                 view.StartLabel = Button(timer, "Start or pause", 0.083f, -0.104f, 0.145f, 0.058f, StudyAction.Timer);
                 view.StartLabel.text = "开始";
                 Caption(Button(timer, "Reset", 0.242f, -0.104f, 0.145f, 0.058f, StudyAction.Reset), "重置", "Reset");
+                view.PresetLabel = Button(timer, "Cycle focus and break durations", 0, -0.173f, 0.51f, 0.051f,
+                    StudyAction.TimerPreset);
+                view.PresetLabel.text = "专注/休息 25/5 分";
 
                 var stats = Panel(room, "Stats", 0.70f, "学习统计", "Study stats");
-                view.StatsLabel = Label(stats, "专注次数  0\n专注分钟  0", 0, 0.044f, 0.54f, 0.123f, 37);
+                view.StatsLabel = Label(stats, "专注次数  0\n专注分钟  0\n今日复习：0 掌握 · 0 待复习",
+                    0, 0.048f, 0.57f, 0.131f, 37);
                 view.ReviewLabel = Label(stats, "到期 6", 0, -0.056f, 0.57f, 0.077f, 31);
                 view.AmbientLabel = Button(stats, "Toggle ambient audio", 0, -0.135f, 0.47f, 0.064f, StudyAction.Ambient);
                 view.AmbientLabel.text = "环境声  关";
@@ -119,13 +123,16 @@ namespace SpatialStudyRoom.Editor
                     Emitter(room, "Breeze", 0.85f, 0.14f)
                 };
 
-                view.DeckLabel = Button(room, "Switch deck", -0.68f, 0.531f, 0.65f, 0.051f, StudyAction.DeckPage);
-                Caption(Button(room, "Add deck", -0.17f, 0.531f, 0.34f, 0.051f, StudyAction.AddDeck), "新建卡组", "New deck");
-                Caption(Button(room, "Rename deck", 0.20f, 0.531f, 0.36f, 0.051f, StudyAction.RenameDeck), "卡组改名", "Rename deck");
-                Caption(Button(room, "Delete deck", 0.60f, 0.531f, 0.39f, 0.051f, StudyAction.DeleteDeck, color: clay), "删除卡组", "Delete deck");
-                Fixed(room, "学习卡片  /  点按翻面", "FLASHCARDS  /  TAP TO FLIP", -0.56f, -0.010f, 0.96f, 0.054f, 32);
-                view.CardPageLabel = Button(room, "Next card page", 0.08f, -0.010f, 0.22f, 0.051f, StudyAction.CardPage);
-                view.NextLabel = Button(room, "Next due", 0.73f, -0.010f, 0.54f, 0.058f, StudyAction.NextCard);
+                var deckY = StudyLayout.DeckToolbarY;
+                var reviewY = StudyLayout.ReviewToolbarY;
+                var gradeY = StudyLayout.GradeToolbarY;
+                view.DeckLabel = Button(room, "Switch deck", -0.68f, deckY, 0.65f, 0.051f, StudyAction.DeckPage);
+                Caption(Button(room, "Add deck", -0.17f, deckY, 0.34f, 0.051f, StudyAction.AddDeck), "新建卡组", "New deck");
+                Caption(Button(room, "Rename deck", 0.20f, deckY, 0.36f, 0.051f, StudyAction.RenameDeck), "卡组改名", "Rename deck");
+                Caption(Button(room, "Delete deck", 0.60f, deckY, 0.39f, 0.051f, StudyAction.DeleteDeck, color: clay), "删除卡组", "Delete deck");
+                Fixed(room, "学习卡片  /  点按翻面", "FLASHCARDS  /  TAP TO FLIP", -0.56f, reviewY, 0.96f, 0.054f, 32);
+                view.CardPageLabel = Button(room, "Next card page", 0.08f, reviewY, 0.22f, 0.051f, StudyAction.CardPage);
+                view.NextLabel = Button(room, "Next due", 0.73f, reviewY, 0.54f, 0.058f, StudyAction.NextCard);
                 view.NextLabel.text = "跨组复习";
                 view.CardFront = new Text[StudyJournal.CardCount];
                 view.CardBack = new Text[StudyJournal.CardCount];
@@ -136,9 +143,9 @@ namespace SpatialStudyRoom.Editor
                 pointer.Movable[1] = timer;
                 pointer.Movable[2] = stats;
                 for (var i = 0; i < StudyJournal.CardCount; i++) pointer.Movable[i + 3] = Card(room, view, i);
-                view.SelectionLabel = Label(room, "点按卡片开始", -0.47f, -0.54f, 1.08f, 0.055f, 32);
-                var known = Button(room, "Known", 0.43f, -0.54f, 0.28f, 0.07f, StudyAction.Known, color: jade);
-                var review = Button(room, "Review again", 0.81f, -0.54f, 0.40f, 0.07f, StudyAction.Unknown, color: clay);
+                view.SelectionLabel = Label(room, "点按卡片开始", -0.47f, gradeY, 1.08f, 0.055f, 32);
+                var known = Button(room, "Known", 0.43f, gradeY, 0.28f, 0.07f, StudyAction.Known, color: jade);
+                var review = Button(room, "Review again", 0.81f, gradeY, 0.40f, 0.07f, StudyAction.Unknown, color: clay);
                 view.MarkLabels = new[] { known, review };
                 Caption(known, "已掌握", "Known");
                 Caption(review, "待复习", "Review again");
@@ -159,7 +166,7 @@ namespace SpatialStudyRoom.Editor
             private Transform Panel(Transform room, string name, float x, string zh, string en)
             {
                 var panel = Node(name, room, x, 0.275f);
-                Block("Panel body", panel, 0, 0, 0.012f, 0.64f, 0.44f, 0.028f, slate);
+                Block("Panel body", panel, 0, 0, 0.012f, 0.64f, StudyLayout.PanelHeight, 0.028f, slate);
                 var handle = Block("Drag handle", panel, 0, 0.159f, -0.012f, 0.59f, 0.073f, 0.020f, teal, true);
                 Hit(handle, StudyAction.None, 0, panel);
                 Fixed(panel, "≡  " + zh, "≡  " + en, 0, 0.159f, 0.55f, 0.066f);
@@ -189,7 +196,7 @@ namespace SpatialStudyRoom.Editor
             {
                 var card = Node("Flashcard " + (index + 1), room, (index % 3 - 1) * 0.70f, -0.14f - index / 3 * 0.183f, -0.012f);
                 var face = Node("Flip pivot", card, 0, 0);
-                Block("Card stock", face, 0, 0, 0, 0.61f, 0.144f, 0.032f, teal);
+                Block("Card stock", face, 0, 0, 0, 0.61f, StudyLayout.CardHeight, 0.032f, teal);
                 Block("Front accent", face, 0, 0.055f, -0.018f, 0.53f, 0.006f, 0.007f, jade);
                 Block("Back accent", face, 0, 0.055f, 0.018f, 0.53f, 0.006f, 0.007f, moss);
                 var back = Node("Rear", face, 0, 0);
@@ -199,7 +206,7 @@ namespace SpatialStudyRoom.Editor
                 view.CardBadges[index] = Label(card, "未标记", 0, -0.047f, 0.55f, 0.035f, 24);
                 view.CardFaces[index] = face;
                 var collider = card.gameObject.AddComponent<BoxCollider>();
-                collider.size = new Vector3(0.61f, 0.144f, 0.040f);
+                collider.size = new Vector3(0.61f, StudyLayout.CardHeight, 0.040f);
                 Hit(card, StudyAction.Card, index, card);
                 return card;
             }

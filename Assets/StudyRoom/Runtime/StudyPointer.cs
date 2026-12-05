@@ -1,4 +1,5 @@
 using ByteDance.PICO.SpatialAdapter;
+using SpatialStudyRoom.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.EnhancedTouch;
@@ -88,8 +89,9 @@ namespace SpatialStudyRoom
             if (target == null) return;
             var local = startLocal + target.parent.InverseTransformVector(displacement);
             local.x = Mathf.Clamp(local.x, -0.75f, 0.75f);
-            local.y = Mathf.Clamp(local.y, -0.39f, 0.29f);
-            var depth = selected.Action == StudyAction.Card ? 0.12f : 0.22f;
+            var card = selected.Action == StudyAction.Card;
+            local.y = StudyLayout.ClampDragHeight(local.y, card);
+            var depth = card ? 0.12f : 0.22f;
             local.z = Mathf.Clamp(local.z, -depth, depth);
             target.localPosition = local;
         }

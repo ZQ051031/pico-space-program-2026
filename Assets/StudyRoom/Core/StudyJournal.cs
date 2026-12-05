@@ -29,6 +29,8 @@ namespace SpatialStudyRoom.Core
         [DataMember(Name = "personalTasks")] private List<PersonalTask> personalTasks = new List<PersonalTask>();
         [DataMember(Name = "decks")] private List<StudyDeck> decks = new List<StudyDeck>();
         [DataMember(Name = "timer")] private TimerCheckpoint checkpoint;
+        [DataMember(Name = "knownToday", EmitDefaultValue = false)] private int knownToday;
+        [DataMember(Name = "againToday", EmitDefaultValue = false)] private int againToday;
 
         public StudyJournal(string day)
         {
@@ -50,6 +52,8 @@ namespace SpatialStudyRoom.Core
 
         public int Sessions => sessions;
         public int FocusSeconds => focusSeconds;
+        public int KnownToday => knownToday;
+        public int AgainToday => againToday;
         public StudyLanguage Language { get => language; set => language = value; }
         public bool Ambient { get => ambient; set => ambient = value; }
         public bool IsTaskDone(int index) => tasks[index];
@@ -131,8 +135,13 @@ namespace SpatialStudyRoom.Core
         }
 
         public bool DeleteCard(StudyDeck deck, StudyCard card) => decks.Contains(deck) && deck.Delete(card);
-        public bool ReviewCard(StudyDeck deck, StudyCard card, bool known, bool answerVisible) =>
-            ContainsCard(deck, card) && card.Review(known, day, answerVisible);
+        public bool ReviewCard(StudyDeck deck, StudyCard card, bool known, bool answerVisible)
+        {
+            if (!ContainsCard(deck, card) || !card.Review(known, day, answerVisible)) return false;
+            if (known) knownToday = (int)Math.Min(int.MaxValue, knownToday + 1L);
+            else againToday = (int)Math.Min(int.MaxValue, againToday + 1L);
+            return true;
+        }
 
         public ReviewQueue GetReviewQueue()
         {
@@ -178,6 +187,7 @@ namespace SpatialStudyRoom.Core
             if (day == currentDay) return false;
             day = currentDay;
             Array.Clear(tasks, 0, tasks.Length);
+            knownToday = againToday = 0;
             return true;
         }
 
@@ -207,7 +217,7 @@ namespace SpatialStudyRoom.Core
                     {
                         var loaded = (StudyJournal)new DataContractJsonSerializer(typeof(StudyJournal)).ReadObject(stream);
                         if (loaded != null && LocalDate.Parse(loaded.day, out _) && loaded.tasks?.Length == TaskCount &&
-                            loaded.sessions >= 0 && loaded.focusSeconds >= 0 &&
+                            loaded.sessions >= 0 && loaded.focusSeconds >= 0 && loaded.knownToday >= 0 && loaded.againToday >= 0 &&
                             Enum.IsDefined(typeof(StudyLanguage), loaded.language))
                         {
                             if (loaded.version == 1 && loaded.legacyCards?.Length == CardCount &&

@@ -34,6 +34,7 @@ namespace SpatialStudyRoom
         public Text TimerLabel;
         public Text PhaseLabel;
         public Text StartLabel;
+        public Text PresetLabel;
         public Text StatsLabel;
         public Text ReviewLabel;
         public Text SelectionLabel;
@@ -157,6 +158,12 @@ namespace SpatialStudyRoom
                     UpdateTimerControls();
                     UpdateTimer(now);
                     return;
+                case StudyAction.TimerPreset:
+                    if (!timer.CyclePreset()) return;
+                    SaveTimer(now);
+                    UpdateTimerControls();
+                    UpdateTimer(now);
+                    return;
                 case StudyAction.Card:
                     selectedCard = CardInSlot(index);
                     selectedSlot = index;
@@ -236,6 +243,7 @@ namespace SpatialStudyRoom
                 case StudyAction.RenameTask: return personal && taskPage * Tasks.Length + index < journal.PersonalTasks.Count;
                 case StudyAction.AddTask: return journal.PersonalTasks.Count < StudyJournal.MaxTasks;
                 case StudyAction.AddDeck: return journal.Decks.Count < StudyJournal.MaxDecks;
+                case StudyAction.TimerPreset: return timer.CanChangePreset;
                 case StudyAction.DeckPage: return journal.Decks.Count > 1;
                 case StudyAction.Card: return CardInSlot(index) != null;
                 case StudyAction.CardPage: return CardPages > 1;
@@ -490,7 +498,9 @@ namespace SpatialStudyRoom
             for (var i = 0; i < total; i++)
                 if (Deck.Cards[i].Status == CardStatus.Known) known++;
             StatsLabel.text = Say("专注次数  ", "Focus sessions  ") + journal.Sessions +
-                "\n" + Say("专注分钟  ", "Focus minutes  ") + (journal.FocusSeconds / 60);
+                "\n" + Say("专注分钟  ", "Focus minutes  ") + (journal.FocusSeconds / 60) +
+                "\n" + Say("今日复习：", "Today: ") + journal.KnownToday + Say(" 掌握 · ", " known · ") +
+                journal.AgainToday + Say(" 待复习", " again");
             ReviewLabel.text = Say("全局到期 ", "Due across decks ") + queue.DueCount +
                 "  ·  " + Say("本组掌握 ", "Known here ") + known + "/" + total +
                 (queue.NextFutureDate == null ? "" : "\n" + Say("下次 ", "Next ") + queue.NextFutureDate);
@@ -526,6 +536,9 @@ namespace SpatialStudyRoom
         {
             PhaseLabel.text = timer.Phase == TimerPhase.Focus ? Say("专注时段", "Focus time") : Say("休息时段", "Break time");
             StartLabel.text = timer.Running ? Say("暂停", "Pause") : Say("开始", "Start");
+            PresetLabel.text = Say("专注/休息 ", "Focus/break ") + timer.FocusSeconds / 60 + "/" +
+                timer.BreakSeconds / 60 + Say(" 分", " min");
+            PresetLabel.color = timer.CanChangePreset ? ActiveInk : InactiveInk;
         }
 
         private void UpdateTimer(double now)

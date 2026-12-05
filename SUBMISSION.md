@@ -22,8 +22,8 @@
 | 时间 / Time | 演示和台词 / Action and narration |
 |---|---|
 | 0–20 s | 拖动任务面板，勾选「确定本次目标」。「这是一间留在真实环境里的自习室；三个面板在同一个系统容器里。」 / Drag Tasks and check “Set a study goal.” “The study room stays in your surroundings: three panels in one system container.” |
-| 20–55 s | 从一个卡组点「跨组复习」，展示跳转到另一组的更早到期卡。先回忆，再翻面解锁评分，标为待复习并展示全局到期数与下次日期。 / From one deck, select Review all decks and show the jump to an earlier due card in another deck. Recall, flip to unlock grading, then mark Review again and show the total due count and next date. |
-| 55–90 s | 启动番茄钟，退出并重开，展示剩余时间恢复。「真实专注需要 25 分钟；短演示不会假装已经完成。」 / Start the timer, exit and reopen, then show the restored remaining time. “Focus takes 25 minutes; this short demo does not simulate a completion.” |
+| 20–55 s | 从一个卡组点「跨组复习」，先回忆，再翻面并标记待复习。展示今日复习计数增加、到期数减少。 / From one deck, select Review all decks. Recall, flip, then mark Review again and show today's count increase and the due count decrease. |
+| 55–90 s | 切换到 15/3 分钟预设，启动后退出并重开，展示预设和剩余时间恢复。「短演示不会假装已经完成。」 / Choose the 15/3 preset, start the timer, then exit and reopen to show the saved preset and remaining time. “This short demo does not simulate a completion.” |
 
 预先排练安装、退出、重开和 30 分钟完整流程，另备标注版本号的真实录屏。现场模拟器不可用时只播放已验证的录屏；没有录屏就展示流程图，并明确哪些行为还未验证。 / Rehearse install, exit, relaunch, and a real 30-minute cycle. Keep a verified recording with its revision as a backup. If neither the emulator nor the recording is available, describe the flow and identify what remains unverified.
 

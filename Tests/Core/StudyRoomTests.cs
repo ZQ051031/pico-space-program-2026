@@ -5,6 +5,111 @@ using Xunit;
 public sealed class StudyRoomTests
 {
     [Theory]
+    [InlineData(false, 0.275f, 0.019f, 0.5055f)]
+    [InlineData(true, -0.140f, -0.505f, -0.039f)]
+    [InlineData(true, -0.323f, -0.505f, -0.039f)]
+    public void DragLanePreservesHomeAndKeepsEntireObjectClearOfToolbars(
+        bool card, float homeY, float toolbarBelow, float toolbarAbove)
+    {
+        var halfHeight = (card ? StudyLayout.CardHeight : StudyLayout.PanelHeight) / 2;
+        var lower = StudyLayout.ClampDragHeight(-10f, card);
+        var upper = StudyLayout.ClampDragHeight(10f, card);
+        Assert.True(lower - halfHeight > toolbarBelow);
+        Assert.True(upper + halfHeight < toolbarAbove);
+        Assert.Equal(homeY, StudyLayout.ClampDragHeight(homeY, card));
+    }
+
+    [Fact]
+    public void DailyReviewOutcomesOnlyCountAcceptedGradesAndSurviveDeletionAndReload()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        var first = journal.Decks[0];
+        var second = journal.CreateDeck("Second");
+        Assert.True(journal.AddCard(second, "Q", "A"));
+        var card = first.Cards[0];
+        Assert.False(journal.ReviewCard(first, card, true, answerVisible: false));
+        Assert.False(journal.ReviewCard(second, card, false, answerVisible: true));
+        Assert.True(journal.ReviewCard(first, card, true, answerVisible: true));
+        Assert.False(journal.ReviewCard(first, card, false, answerVisible: true));
+        Assert.True(journal.ReviewCard(second, second.Cards[0], false, answerVisible: true));
+        Assert.True(journal.DeleteDeck(second));
+        var loaded = StudyJournal.Load(journal.Serialize(), journal.Day);
+        Assert.Equal(1, loaded.KnownToday);
+        Assert.Equal(1, loaded.AgainToday);
+        Assert.False(loaded.StartDay(journal.Day));
+        Assert.Equal(1, loaded.KnownToday);
+        Assert.True(loaded.StartDay("2026-12-06"));
+        Assert.Equal(0, loaded.KnownToday);
+        Assert.Equal(0, loaded.AgainToday);
+        Assert.Equal(CardStatus.Known, loaded.Decks[0].Cards[0].Status);
+    }
+
+    [Fact]
+    public void PresetChangesOnlyBeforeFocusAndCyclesBackToDefault()
+    {
+        var timer = new FocusTimer();
+        Assert.True(timer.CyclePreset());
+        Assert.Equal(45 * 60, timer.Remaining(0));
+        timer.Toggle(0);
+        Assert.False(timer.CyclePreset());
+        timer.Toggle(10);
+        Assert.False(timer.CyclePreset());
+        Assert.Equal(45 * 60 - 10, timer.Remaining(100));
+        timer.Toggle(100);
+        Assert.True(timer.Advance(2800));
+        Assert.Equal(10 * 60, timer.Remaining(2800));
+        Assert.False(timer.CyclePreset());
+        timer.Toggle(2800);
+        Assert.False(timer.Advance(3400));
+        Assert.True(timer.CyclePreset());
+        Assert.Equal(15 * 60, timer.FocusSeconds);
+        Assert.Equal(3 * 60, timer.BreakSeconds);
+        Assert.True(timer.CyclePreset());
+        Assert.Equal(25 * 60, timer.FocusSeconds);
+        Assert.Equal(5 * 60, timer.BreakSeconds);
+    }
+
+    [Fact]
+    public void ExistingCheckpointWithoutDurationsKeepsTheDefaultPreset()
+    {
+        var utc = DateTime.UnixEpoch;
+        var journal = new StudyJournal("2026-12-05");
+        var timer = new FocusTimer();
+        timer.Toggle(0);
+        journal.SaveTimer(timer, 60, utc);
+        var json = journal.Serialize().Replace("\"BreakDuration\":300,", "").Replace("\"FocusDuration\":1500,", "");
+        Assert.DoesNotContain("Duration", json);
+        var reopened = new FocusTimer();
+        StudyJournal.Load(json, journal.Day).RestoreTimer(reopened, 0, utc.AddMinutes(1));
+        Assert.True(reopened.Running);
+        Assert.Equal(23 * 60, reopened.Remaining(0));
+        Assert.Equal(5 * 60, reopened.BreakSeconds);
+    }
+
+    [Fact]
+    public void RestoredPresetCreditsItsOwnDurationAndRestoresItsBreak()
+    {
+        var utc = new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc);
+        var timer = new FocusTimer();
+        timer.CyclePreset();
+        var journal = new StudyJournal("2026-12-05");
+        journal.SaveTimer(timer, 0, utc);
+        var ready = StudyJournal.Load(journal.Serialize(), journal.Day);
+        var restored = new FocusTimer();
+        ready.RestoreTimer(restored, 0, utc);
+        Assert.Equal(45 * 60, restored.Remaining(0));
+        restored.Toggle(0);
+        ready.SaveTimer(restored, 0, utc);
+        var expired = StudyJournal.Load(ready.Serialize(), ready.Day);
+        var after = new FocusTimer();
+        expired.RestoreTimer(after, 0, utc.AddMinutes(46));
+        Assert.Equal(45 * 60, expired.FocusSeconds);
+        Assert.Equal(1, expired.Sessions);
+        Assert.Equal(TimerPhase.Break, after.Phase);
+        Assert.Equal(10 * 60, after.Remaining(0));
+    }
+
+    [Theory]
     [InlineData(true, CardStatus.Known)]
     [InlineData(false, CardStatus.Unknown)]
     public void HiddenAnswerCannotChangeScheduleOrStatus(bool known, CardStatus expected)
