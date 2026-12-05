@@ -27,3 +27,15 @@
 | 路演表现 / Roadshow | [中英双语 90 秒脚本和备用方案](../SUBMISSION.md)。 / Bilingual 90-second script and fallback plan. | 仍需排练和真实录屏；无现场评分。 / Rehearsal and real capture remain; no live score was assessed. |
 
 本地：单元测试 **10/10 → 14/14**；Roslyn **通过 → 通过**（Unity 6000.3.25f1 和固定版本 PICO 程序集）；字体 **137** 个非 ASCII 界面字符全部覆盖。 / Local: unit tests **10/10 → 14/14**; Roslyn **pass → pass** with Unity 6000.3.25f1 and the pinned PICO assemblies; bundled font covers all **137** non-ASCII source UI characters. GitHub Actions: [runs for main](https://github.com/ZQ051031/pico-space-program-2026/actions?query=branch%3Amain).
+
+## 第二轮 / Second iteration
+
+基线 / Baseline: [`af34745`](https://github.com/ZQ051031/pico-space-program-2026/tree/af34745e1a92109439c0bb3662066d3f9458b583).
+
+| 评审项 / Criterion | 改前 → 改后 / Before → after | 回归覆盖 / Regression coverage |
+|---|---|---|
+| 功能设计 / Functional design (25) | 固定清单和卡组 → 可添加、完成、删除个人任务；可新建、改名、删除卡组，添加、编辑、删除正反面卡片；本地 v2 存档。 / Fixed content → local custom tasks and deck/card editing in the v2 journal. | 自定义内容重载、v1 迁移、空卡组、删除后不再可评分。 / Round-trip, v1 migration, empty decks, and deleted selection. |
+| 完成度 / Completeness (10) | 重启清空计时 → UTC 检查点恢复运行或暂停状态；关机期间结束的专注只入账一次，结束的休息不累计。 / Timer reset on restart → resume from a UTC checkpoint, credit expired focus once, never credit breaks. | 运行、暂停、离开期间到期、时钟回拨。 / Running, paused, expired, and backward-clock cases. |
+| 创新 / Innovation (25) | 纯状态队列 → 按本地日期排期，已掌握的间隔逐级递增，待复习重置到次日；展示到期数和下一日期。 / Status-only selection → local calendar intervals, due-first selection, due count and next date. | 跨年日期、间隔递增和重置、到期前不重复评分。 / Year rollover, interval progression and reset, and no early re-grading. |
+
+.NET **14/14 → 22/22**；Roslyn **通过 → 通过**；静态字体 **30,890** 个码点，覆盖全部 **183** 个非 ASCII 界面源码字符及抽样的自定义中文。仍需验证 PICO 的平台键盘、中文输入法、导入与实际布局、重启恢复和 30 分钟运行。 / .NET **14/14 → 22/22**; Roslyn **pass → pass**; font covers **30,890** code points, including all **183** non-ASCII source UI characters and the custom Chinese sample. Platform keyboard, Chinese IME, scene import, rendered layout, restart on PICO and 30-minute operation still need device validation.
