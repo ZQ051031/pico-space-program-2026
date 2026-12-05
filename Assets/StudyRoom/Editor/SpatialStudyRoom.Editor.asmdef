@@ -1,0 +1,6 @@
+{
+  "name": "SpatialStudyRoom.Editor",
+  "rootNamespace": "SpatialStudyRoom.Editor",
+  "references": ["SpatialStudyRoom.Core", "SpatialStudyRoom.Runtime", "UnityEngine.UI"],
+  "includePlatforms": ["Editor"]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "SpatialStudyRoom.Runtime",
+  "rootNamespace": "SpatialStudyRoom",
+  "references": ["SpatialStudyRoom.Core", "Unity.InputSystem", "UnityEngine.UI"]
+}
