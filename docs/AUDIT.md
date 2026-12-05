@@ -14,3 +14,16 @@
 | 功能设计 / Functional design (25) | 清单固定四项；六张卡片内置、学习流程依赖用户自己寻找待复习项；未选中时标记按钮看起来可用，却无反馈。 / The checklist has four fixed items, the six-card deck is built in, and enabled-looking mark controls do nothing without a selection (`Assets/StudyRoom/Core/StudyText.cs:9–14`, `Assets/StudyRoom/Editor/SceneBuilder.cs:114–116`, `Assets/StudyRoom/Runtime/StudyRoomView.cs:112–117`). |
 | 完成度 / Completeness (10) | 唯一存档损坏时全盘回到默认值，无备用恢复；提交的场景是占位，完整导入、音视频、30 分钟仍未验证。 / A malformed sole journal resets everything; the committed scene is a placeholder and full import, audiovisual behavior and 30-minute stability remain unverified (`Assets/StudyRoom/Runtime/StudyRoomView.cs:47–51,205–210`, `Assets/StudyRoom/Core/StudyJournal.cs:60–82`, `Assets/Scenes/SpatialStudyRoom.unity:14`, `README.md:78`). |
 | 路演表现 / Roadshow (10) | 表单有验收列表，但没有演示顺序、台词或现场失败时的诚实替代方案。 / The submission draft lists validation requirements but has no timed walkthrough, narration, or fallback plan (`SUBMISSION.md:13–18`). |
+
+## 改后 / After
+
+| 维度 / Criterion | 已修 / Addressed | 仍待处理 / Remaining |
+|---|---|---|
+| 创新 / Innovation | 「下一张」优先未复习，再回到待复习；选中的卡片以题面开始。 / Next card starts with the prompt and prioritizes unreviewed cards, then those marked for review. | 仍是固定卡组，没有按日期调度的间隔复习。 / Fixed deck; no date-based spaced-repetition schedule. |
+| 界面视觉 / Visual design | 每张卡显示状态和选中提示，面板标题有拖动标识，环形填充不再以满环生成。 / Per-card status and selection cues, visible drag handles, and a ring authored without a full fill. | 仍需在受支持设备上检查可读性、遮挡、翻面动画及效果。 / Readability, overlap, and flip animation still need device validation. |
+| 交互体验 / Interaction | 释放取样、取消回滚、布局复位；依旧只有一个系统容器。 / Release sampling, rollback on cancellation, and a layout reset, still in one OS container. | 需实测手势和控制器；仍无独立 OS 窗口或 PICO 空间化器。 / Hand and controller interactions need validation; no independent OS windows or PICO spatializer. |
+| 功能设计 / Functional design | 复习队列、掌握完成提示、未选卡时弱化标记按钮；卡片计数不再分配临时数组。 / Practice queue, all-known state, muted mark controls with no selection, and allocation-free status counting. | 清单和卡组仍为内置内容，没有自定义编辑；未完成的计时不跨重启。 / Tasks and deck remain built in with no custom editing; an in-progress timer does not survive relaunch. |
+| 完成度 / Completeness | 主存档损坏时尝试上一个有效快照，校验日期；更新场景生成说明，push/PR 无 APK 路径。 / Fall back to a prior journal snapshot, validate the saved date, update scene-generation instructions, and disable APK builds on push/PR. | 两份存档使用同一存储，清除 PlayerPrefs 无法恢复。未验证 Unity 导入、APK、PICO 模拟器、声音或连续 30 分钟运行。 / Both snapshots share PlayerPrefs and cannot survive its deletion. Unity import, APK, emulator, audio and 30-minute device stability remain unverified. |
+| 路演表现 / Roadshow | [中英双语 90 秒脚本和备用方案](../SUBMISSION.md)。 / Bilingual 90-second script and fallback plan. | 仍需排练和真实录屏；无现场评分。 / Rehearsal and real capture remain; no live score was assessed. |
+
+本地：单元测试 **10/10 → 14/14**；Roslyn **通过 → 通过**（Unity 6000.3.25f1 和固定版本 PICO 程序集）；字体 **137** 个非 ASCII 界面字符全部覆盖。 / Local: unit tests **10/10 → 14/14**; Roslyn **pass → pass** with Unity 6000.3.25f1 and the pinned PICO assemblies; bundled font covers all **137** non-ASCII source UI characters. GitHub Actions: [runs for main](https://github.com/ZQ051031/pico-space-program-2026/actions?query=branch%3Amain).

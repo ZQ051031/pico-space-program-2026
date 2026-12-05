@@ -14,7 +14,7 @@ A bilingual PICO OS 6 study desk that stays visible alongside the real environme
 
 1. On a workstation with an **activated Unity Editor**, install Android Build Support, Android SDK & NDK Tools, and OpenJDK with the pinned Editor. Clone this repo and open its root in Unity. Unity Package Manager fetches the pinned public SDK and exporter packages; no PICO account is needed to fetch those dependencies.
 2. Switch the active build target to **Android**. Confirm that **Project Settings → PICO Spatial** enables Spatial Adapter and address any errors shown by PICO project validation.
-3. Run **Study Room → Generate Spatial Scene** once. The committed `Assets/Scenes/SpatialStudyRoom.unity` is a starter scene with a constrained camera, not the playable room. The generator replaces it with the full scene and registers it in Build Settings. Run the generator before using Unity’s standard Build button.
+3. Run **Study Room → Generate Spatial Scene** on first setup and after pulling changes to the scene generator. The committed `Assets/Scenes/SpatialStudyRoom.unity` is a starter scene with a constrained camera, not the playable room. The generator replaces it with the full scene and registers it in Build Settings. Run the generator before using Unity’s standard Build button.
 4. Choose **Study Room → Build Android APK**. This builds from the generated scene at `Builds/Android/SpatialStudyRoom.apk`; this command regenerates first, so it will overwrite manual edits to the generated scene. The command uses the PICO SDK’s build-time exporter. No release keystore is configured in the repo.
 
 The same operations are available in batchmode. Run from the repository root (`Unity` is your installed Editor executable):
@@ -51,9 +51,9 @@ If more than one device is connected, select the emulator serial via `--device`.
 
 | Feature | How to use it | Criterion |
 |---|---|---|
-| Three floating panels / 三个浮动面板 | Hold a panel heading and drag. Tap checklist rows to check or uncheck today's study tasks. | Interaction, functional design |
+| Three floating panels / 三个浮动面板 | Hold a panel heading (≡) and drag. Tap checklist rows to check or uncheck today's study tasks. **Reset layout / 还原布局** restores all panel and card positions without changing progress. | Interaction, functional design |
 | Pomodoro / 番茄钟 | Start, pause, resume, or reset a 25-minute focus block. A segmented 3D ring fills with time; completed blocks update Stats and reveal a 5-minute break, which starts when you tap Start. | Innovation, functional design |
-| Flashcard wall / 学习卡片墙 | Tap a card to turn it over and select it. Drag to move the 3D card. Tap Known or Review again to record the selected card’s status; Stats shows review and mastery counts. | Innovation, interaction, functional design |
+| Flashcard wall / 学习卡片墙 | Tap a card to flip it, or use **Next card / 下一张** to select an unreviewed card first, then revisit cards marked Review again. Drag to move a card. Each card shows its status and selection; Stats shows review and mastery totals. | Innovation, interaction, functional design |
 | Ambient sound, language, exit / 环境声、语言、退出 | Toggle ambient sound in Stats. Use English/中文 in the header to switch the entire UI. Exit from the header or close the system container. | Visual design, interaction |
 | Calm palette and local journal / 宁静配色与本地记录 | Muted teal and clay, large clock, and no mandatory sound; tasks, card status, focus totals and preferences save locally. The checklist resets on the next local date; card and focus totals remain. | Visual design, completeness |
 
@@ -61,7 +61,7 @@ If more than one device is connected, select the emulator serial via `--device`.
 
 - **One OS window:** The app uses one real **Constrained Shared Space** `WindowContainer`. The three floating panels move independently **inside** it; they are not three independently managed PICO windows. [PICO's Unity API](https://developer.picoxr.com/document/pico-unity-pico-spatial-guide/spatial-camera/) allows only one active spatial camera.
 - **Standard Unity 3D audio:** Two quiet mono ambient loops use positional `AudioSource` emitters with `spatialBlend = 1` and a Unity listener. This is not the PICO spatializer, which [PICO lists as unsupported](https://developer-cn.picoxr.com/document/pico-unity-pico-spatial-guide/supported-unity-features-and-components/) in Unity Spatial mode. Headset audio behavior has not been verified.
-- **Local state:** The deck and checklist are built in. There are no accounts, network sync, or analytics in app code. Card/panel positions, current card selection, and the in-progress timer do not persist across app restarts.
+- **Local state:** The deck and checklist are built in. A malformed primary journal can fall back to the previous valid snapshot, which is stored in the same PlayerPrefs store and may be one change behind. This cannot recover a lost device or a cleared preferences store. Card/panel positions, current card selection, and the in-progress timer do not persist across app restarts.
 
 ## Verification · 验证
 
@@ -71,9 +71,9 @@ python3 tools/compile-check.py --unity-data <Editor/Data> \
   --pico-sdk <pinned-sdk-checkout> --input-package <extracted-input-system-package>
 ```
 
-The unit tests cover timer phases, timeout accounting, card progress, save/load, day rollover, corrupt input, and localization. The Roslyn check compiles the engine-independent core, the Android and Editor runtime variants, and the Editor scene/build tools against official Unity and PICO assemblies. [GitHub Actions](.github/workflows/verify.yml) runs the license-free checks and opts into a GameCI Android build only when `UNITY_LICENSE`, `UNITY_EMAIL`, and `UNITY_PASSWORD` are all configured. No credentials are required for the license-free checks.
+The unit tests cover timer phases, timeout accounting, card progress and practice order, save/load and backup recovery, day rollover, corrupt input, and localization. The Roslyn check compiles the engine-independent core, the Android and Editor runtime variants, and the Editor scene/build tools against official Unity and PICO assemblies. [GitHub Actions](.github/workflows/verify.yml) runs the license-free checks on push and pull requests. GameCI is disabled for both; it is available only by authorized manual dispatch with `build_android` selected and all three Unity credentials configured.
 
-Local results: **10/10 logic tests passed** on .NET 8. The Roslyn check compiled all project assemblies against Unity **6000.3.25f1**, Input System **1.20.1**, and the pinned PICO Spatial Adapter SDK. Both WAVs were validated as mono 16-bit PCM, and the bundled font includes all non-ASCII UI glyphs.
+Local results: **14/14 logic tests passed** on .NET 8. The Roslyn check compiled all project assemblies against Unity **6000.3.25f1**, Input System **1.20.1**, and the pinned PICO Spatial Adapter SDK. Both WAVs were validated as mono 16-bit PCM, and the bundled font includes all non-ASCII UI glyphs. See the [judging audit and before/after comparison](docs/AUDIT.md).
 
 **Not verified:** Unity scene generation/import, Android APK build, PICO Emulator launch, visual/audio behavior, and the 30-minute stability run. The development VM had no Unity license and no supported PICO Emulator host. Before submission, build and install the APK, complete a full focus/break cycle and flashcard review, drag all panels, verify both languages/audio/exit, run for at least 30 minutes without crash or freeze, then relaunch and verify preserved state. Save the build log, emulator logs, and the tested commit ID.
 
