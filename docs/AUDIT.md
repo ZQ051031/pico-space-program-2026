@@ -39,3 +39,17 @@
 | 创新 / Innovation (25) | 纯状态队列 → 按本地日期排期，已掌握的间隔逐级递增，待复习重置到次日；展示到期数和下一日期。 / Status-only selection → local calendar intervals, due-first selection, due count and next date. | 跨年日期、间隔递增和重置、到期前不重复评分。 / Year rollover, interval progression and reset, and no early re-grading. |
 
 .NET **14/14 → 22/22**；Roslyn **通过 → 通过**；静态字体 **30,890** 个码点，覆盖全部 **183** 个非 ASCII 界面源码字符及抽样的自定义中文。仍需验证 PICO 的平台键盘、中文输入法、导入与实际布局、重启恢复和 30 分钟运行。 / .NET **14/14 → 22/22**; Roslyn **pass → pass**; font covers **30,890** code points, including all **183** non-ASCII source UI characters and the custom Chinese sample. Platform keyboard, Chinese IME, scene import, rendered layout, restart on PICO and 30-minute operation still need device validation.
+
+## 第三轮 / Third iteration
+
+基线 / Baseline: [`cff57d5`](https://github.com/ZQ051031/pico-space-program-2026/tree/cff57d5d1e4eda49d8ea1ce3e4fc566bd6d38f24)。行号指向基线。 / Line references are to the baseline.
+
+| 优先项 / Priority | 改前 → 改后及评分理由 / Before → after and rationale | 改动文件与新增测试 / Files and new tests |
+|---|---|---|
+| 1 · 创新 (25) / Innovation (25) | 「下一张」和统计仅查询当前组，用户须逐组找漏掉的到期卡（`Assets/StudyRoom/Runtime/StudyRoomView.cs:157–165,453–464`）。跨组以后，一次操作打开全局最早到期卡及其所在页，统计也显示全局到期数和最早未来日期。直接改善间隔复习主流程。 / Previously, due review and stats only queried the active deck. One action now finds the oldest due card across all decks, jumps to its page, and reports the room-wide count and earliest future date. | `Core/StudyContent.cs`, `Core/StudyJournal.cs`, `Runtime/StudyRoomView.cs`; 2 cases in `Tests/Core/StudyRoomTests.cs`: priority across decks, ties, and the caught-up state. |
+| 2 · 交互体验 (15) / Interaction (15) | 选中即能提交评分，不要求看到背面答案（`Assets/StudyRoom/Runtime/StudyRoomView.cs:174–177,229–232,473–480`）。现在会提示翻面，背面完全展开才解锁评分，Core 拒绝未揭示时更改排期。避免误触污染学习记录。 / Selection alone used to allow grading without seeing the answer. The UI now guides recall and reveal, and Core rejects grading while the answer is hidden. | `Core/StudyContent.cs`, `Core/StudyJournal.cs`, `Runtime/StudyRoomView.cs`; 2 theory cases in `Tests/Core/StudyRoomTests.cs`: both grades leave a hidden card unchanged and succeed only after reveal when due. |
+| 3 · 功能设计 (25) / Functional design (25) | 任务没有改名入口，点击行尾小按钮即删除；纠正文字只能重建并丢失完成状态（`Assets/StudyRoom/Core/StudyJournal.cs:62–77`, `Assets/StudyRoom/Runtime/StudyRoomView.cs:137–140`, `Assets/StudyRoom/Editor/SceneBuilder.cs:88–95`）。允许保留完成状态改名，并在显示任务名的弹窗中确认删除。 / Tasks had no rename path and were deleted in one tap. Rename preserves completion; delete asks for confirmation and identifies the task. | `Core/StudyContent.cs`, `Core/StudyJournal.cs`, `Runtime/StudyHit.cs`, `Runtime/StudyRoomView.cs`, `Editor/SceneBuilder.cs`; 2 cases in `Tests/Core/StudyRoomTests.cs`: rename/reload with completion, cancel/confirm with duplicate names, and rejection of stale edits. |
+
+六项取舍：界面视觉（15）随第 2 项获得明确的操作提示，随第 3 项区分行操作；优先解决错误输入和主流程问题，而非再调配色。完成度（10）沿用 v2 存档，改名保存后可重载，不增加迁移。路演（10）更新跨组复习脚本，不把文案当作新增功能。本轮不改变容器数量、评分间隔公式或任务数量上限。 / All six criteria considered: visual design benefits from visible review state and contextual row controls, but cosmetic changes would not fix those flows. Completeness retains the existing v2 schema and verifies rename persistence. The roadshow script now demonstrates the cross-deck flow. Container count, intervals and content limits are unchanged.
+
+本地 / Local: **22/22 → 28/28** unit tests, Roslyn **pass → pass**, and all **187** non-ASCII UI characters plus sampled custom Chinese covered by the bundled font. / 字体覆盖全部 **187** 个非 ASCII 界面字符及抽样自定义中文。
