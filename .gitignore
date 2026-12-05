@@ -1,0 +1,14 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/Builds/
+/MemoryCaptures/
+**/bin/
+**/obj/
+**/TestResults/
+*.apk
+*.aab
+*.csproj.user
+.DS_Store

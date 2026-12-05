@@ -1,0 +1,7 @@
+<linker>
+  <assembly fullname="SpatialStudyRoom.Core">
+    <type fullname="SpatialStudyRoom.Core.StudyJournal" preserve="all" />
+    <type fullname="SpatialStudyRoom.Core.CardStatus" preserve="all" />
+    <type fullname="SpatialStudyRoom.Core.StudyLanguage" preserve="all" />
+  </assembly>
+</linker>
