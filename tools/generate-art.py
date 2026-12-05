@@ -35,7 +35,7 @@ def write_loop(name, seed, tone_hz, decay):
         output.writeframes(data)
 
 
-def font_subset(source):
+def write_font(source, full_coverage):
     from fontTools import subset
     from fontTools.ttLib import TTFont
     from fontTools.varLib.instancer import instantiateVariableFont
@@ -44,11 +44,12 @@ def font_subset(source):
     for source_file in (ROOT / "Assets/StudyRoom").rglob("*.cs"):
         characters.update(map(ord, re.findall(r"[^\x00-\x7f]", source_file.read_text(encoding="utf-8"))))
     font = instantiateVariableFont(TTFont(source), {"wght": 500}, inplace=True)
-    options = subset.Options()
-    options.name_IDs = ["*"]
-    subsetter = subset.Subsetter(options=options)
-    subsetter.populate(unicodes=characters)
-    subsetter.subset(font)
+    if not full_coverage:
+        options = subset.Options()
+        options.name_IDs = ["*"]
+        subsetter = subset.Subsetter(options=options)
+        subsetter.populate(unicodes=characters)
+        subsetter.subset(font)
     for record in font["name"].names:
         replacement = {
             1: "Study Room Sans", 2: "Regular", 3: "StudyRoomSans-Regular",
@@ -66,9 +67,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--font", type=Path, help="Upstream Noto Sans SC variable TTF")
     parser.add_argument("--font-only", action="store_true")
+    parser.add_argument("--full-font", action="store_true", help="Keep upstream glyph coverage for user-entered text")
     args = parser.parse_args()
     if args.font:
-        font_subset(args.font)
+        write_font(args.font, args.full_font)
     if not args.font_only:
         write_loop("Rain", 106, 96, -0.24)
         write_loop("Breeze", 205, 62, -0.78)

@@ -82,12 +82,18 @@ namespace SpatialStudyRoom.Editor
                 Caption(exit, "退出", "Exit");
 
                 var tasks = Panel(room, "Tasks", -0.70f, "今日任务", "Today's tasks");
+                view.TaskModeLabel = Button(tasks, "Toggle task list", -0.07f, 0.082f, 0.38f, 0.043f, StudyAction.TaskMode);
+                Caption(Button(tasks, "Add task", 0.20f, 0.082f, 0.15f, 0.043f, StudyAction.AddTask), "新增", "Add");
                 view.Tasks = new Text[StudyJournal.TaskCount];
                 for (var i = 0; i < view.Tasks.Length; i++)
                 {
-                    view.Tasks[i] = Button(tasks, "Task " + (i + 1), 0, 0.075f - i * 0.070f, 0.55f, 0.053f, StudyAction.Task, i);
+                    var y = 0.032f - i * 0.050f;
+                    view.Tasks[i] = Button(tasks, "Task " + (i + 1), -0.035f, y, 0.48f, 0.045f, StudyAction.Task, i);
                     view.Tasks[i].text = "○   " + StudyText.TasksZh[i];
+                    Caption(Button(tasks, "Delete task " + i, 0.24f, y, 0.06f, 0.045f,
+                        StudyAction.DeleteTask, i, clay), "×", "×");
                 }
+                view.TaskPageLabel = Button(tasks, "Next task page", 0, -0.174f, 0.20f, 0.043f, StudyAction.TaskPage);
 
                 var timer = Panel(room, "Pomodoro", 0, "番茄钟", "Pomodoro");
                 view.RingSegments = Ring(timer);
@@ -99,7 +105,7 @@ namespace SpatialStudyRoom.Editor
 
                 var stats = Panel(room, "Stats", 0.70f, "学习统计", "Study stats");
                 view.StatsLabel = Label(stats, "专注次数  0\n专注分钟  0", 0, 0.044f, 0.54f, 0.123f, 37);
-                view.ReviewLabel = Label(stats, "已复习 0/6  ·  已掌握 0", 0, -0.054f, 0.57f, 0.055f, 31);
+                view.ReviewLabel = Label(stats, "到期 6", 0, -0.056f, 0.57f, 0.077f, 31);
                 view.AmbientLabel = Button(stats, "Toggle ambient audio", 0, -0.135f, 0.47f, 0.064f, StudyAction.Ambient);
                 view.AmbientLabel.text = "环境声  关";
                 view.AmbientSources = new[]
@@ -108,8 +114,13 @@ namespace SpatialStudyRoom.Editor
                     Emitter(room, "Breeze", 0.85f, 0.14f)
                 };
 
-                Fixed(room, "学习卡片  /  点按翻面，按住拖动", "FLASHCARDS  /  TAP TO FLIP, HOLD TO DRAG", -0.38f, -0.010f, 1.38f, 0.054f, 32);
-                view.NextLabel = Button(room, "Next card", 0.77f, -0.010f, 0.46f, 0.063f, StudyAction.NextCard);
+                view.DeckLabel = Button(room, "Switch deck", -0.68f, 0.531f, 0.65f, 0.051f, StudyAction.DeckPage);
+                Caption(Button(room, "Add deck", -0.17f, 0.531f, 0.34f, 0.051f, StudyAction.AddDeck), "新建卡组", "New deck");
+                Caption(Button(room, "Rename deck", 0.20f, 0.531f, 0.36f, 0.051f, StudyAction.RenameDeck), "卡组改名", "Rename deck");
+                Caption(Button(room, "Delete deck", 0.60f, 0.531f, 0.39f, 0.051f, StudyAction.DeleteDeck, color: clay), "删除卡组", "Delete deck");
+                Fixed(room, "学习卡片  /  点按翻面", "FLASHCARDS  /  TAP TO FLIP", -0.56f, -0.010f, 0.96f, 0.054f, 32);
+                view.CardPageLabel = Button(room, "Next card page", 0.08f, -0.010f, 0.22f, 0.051f, StudyAction.CardPage);
+                view.NextLabel = Button(room, "Next due", 0.73f, -0.010f, 0.54f, 0.058f, StudyAction.NextCard);
                 view.NextLabel.text = "下一张";
                 view.CardFront = new Text[StudyJournal.CardCount];
                 view.CardBack = new Text[StudyJournal.CardCount];
@@ -126,6 +137,17 @@ namespace SpatialStudyRoom.Editor
                 view.MarkLabels = new[] { known, review };
                 Caption(known, "已掌握", "Known");
                 Caption(review, "待复习", "Review again");
+                Caption(Button(room, "Add card", -0.72f, -0.634f, 0.40f, 0.062f, StudyAction.AddCard), "新增卡片", "Add card");
+                Caption(Button(room, "Edit card", -0.28f, -0.634f, 0.42f, 0.062f, StudyAction.EditCard), "编辑选中卡", "Edit selected");
+                Caption(Button(room, "Delete card", 0.18f, -0.634f, 0.43f, 0.062f, StudyAction.DeleteCard, color: clay), "删除选中卡", "Delete selected");
+
+                var dialog = Node("Content editor", room, 0, 0.04f, -0.40f);
+                Block("Dialog background", dialog, 0, 0, 0, 1.24f, 0.44f, 0.035f, slate);
+                view.TextDialog = dialog.gameObject;
+                view.DialogTitle = Label(dialog, "", 0, 0.135f, 1.12f, 0.076f, 34);
+                view.DialogValue = Label(dialog, "", 0, 0.012f, 1.04f, 0.144f, 32);
+                Caption(Button(dialog, "Confirm", -0.24f, -0.137f, 0.35f, 0.064f, StudyAction.TextConfirm), "确认", "Confirm");
+                Caption(Button(dialog, "Cancel", 0.24f, -0.137f, 0.35f, 0.064f, StudyAction.TextCancel), "取消", "Cancel");
                 view.Captions = captions.ToArray();
             }
 
@@ -232,6 +254,7 @@ namespace SpatialStudyRoom.Editor
                 text.resizeTextMinSize = 19;
                 text.resizeTextMaxSize = fontSize;
                 text.raycastTarget = false;
+                text.supportRichText = false;
                 text.text = value;
                 return text;
             }

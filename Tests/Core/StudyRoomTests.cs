@@ -1,4 +1,5 @@
 using SpatialStudyRoom.Core;
+using System;
 using Xunit;
 
 public sealed class StudyRoomTests
@@ -48,14 +49,15 @@ public sealed class StudyRoomTests
     public void CardReviewCanChangeWithoutDoubleCounting()
     {
         var journal = new StudyJournal("2026-12-05");
-        journal.Mark(0, CardStatus.Known);
-        journal.Mark(0, CardStatus.Known);
-        Assert.Equal(1, journal.Count(CardStatus.Known));
-        journal.Mark(0, CardStatus.Unknown);
-        Assert.Equal(CardStatus.Unknown, journal.CardAt(0));
-        Assert.Equal(0, journal.Count(CardStatus.Known));
-        Assert.Equal(1, journal.Count(CardStatus.Unknown));
-        Assert.Equal(5, journal.Count(CardStatus.Unreviewed));
+        var deck = journal.Decks[0];
+        var card = deck.Cards[0];
+        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.False(journal.ReviewCard(deck, card, true));
+        Assert.Equal(5, deck.DueCount(journal.Day));
+        journal.StartDay("2026-12-06");
+        Assert.True(journal.ReviewCard(deck, card, false));
+        Assert.Equal(CardStatus.Unknown, card.Status);
+        Assert.Equal(5, deck.DueCount(journal.Day));
     }
 
     [Fact]
@@ -63,13 +65,13 @@ public sealed class StudyRoomTests
     {
         var journal = new StudyJournal("2026-12-05") { Ambient = true, Language = StudyLanguage.English };
         journal.ToggleTask(1);
-        journal.Mark(3, CardStatus.Unknown);
+        journal.ReviewCard(journal.Decks[0], journal.Decks[0].Cards[3], false);
         journal.CompleteFocus(1500);
         var json = journal.Serialize();
         Assert.True(StudyJournal.Load(json, "2026-12-05").IsTaskDone(1));
         var loaded = StudyJournal.Load(json, "2026-12-06");
         Assert.False(loaded.IsTaskDone(1));
-        Assert.Equal(CardStatus.Unknown, loaded.CardAt(3));
+        Assert.Equal(CardStatus.Unknown, loaded.Decks[0].Cards[3].Status);
         Assert.Equal(1, loaded.Sessions);
         Assert.Equal(1500, loaded.FocusSeconds);
         Assert.Equal(StudyLanguage.English, loaded.Language);
@@ -85,7 +87,7 @@ public sealed class StudyRoomTests
     {
         var journal = StudyJournal.Load(json, "2026-12-05");
         Assert.False(journal.IsTaskDone(0));
-        Assert.Equal(StudyJournal.CardCount, journal.Count(CardStatus.Unreviewed));
+        Assert.Equal(StudyJournal.CardCount, journal.Decks[0].DueCount(journal.Day));
     }
 
     [Fact]
@@ -103,18 +105,16 @@ public sealed class StudyRoomTests
     }
 
     [Fact]
-    public void PracticePrioritizesUnreviewedThenCyclesBackThroughUnknownCards()
+    public void PracticePrioritizesOverdueCardsAndDoesNotServeFutureCards()
     {
         var journal = new StudyJournal("2026-12-05");
-        Assert.Equal(0, journal.NextPracticeCard(-1));
-        for (var i = 0; i < StudyJournal.CardCount; i++) journal.Mark(i, CardStatus.Known);
-        Assert.Equal(-1, journal.NextPracticeCard(5));
-        journal.Mark(1, CardStatus.Unknown);
-        journal.Mark(3, CardStatus.Unreviewed);
-        Assert.Equal(3, journal.NextPracticeCard(4));
-        journal.Mark(3, CardStatus.Known);
-        Assert.Equal(1, journal.NextPracticeCard(4));
-        Assert.Equal(1, journal.NextPracticeCard(1));
+        var deck = journal.Decks[0];
+        Assert.Same(deck.Cards[0], deck.NextDue(journal.Day));
+        Assert.True(journal.ReviewCard(deck, deck.Cards[1], false));
+        Assert.Equal("2026-12-06", deck.NextFutureDate(journal.Day));
+        Assert.Same(deck.Cards[0], deck.NextDue(journal.Day));
+        journal.StartDay("2026-12-07");
+        Assert.Same(deck.Cards[1], deck.NextDue(journal.Day));
     }
 
     [Fact]
@@ -122,11 +122,11 @@ public sealed class StudyRoomTests
     {
         var backup = new StudyJournal("2026-12-05");
         backup.ToggleTask(0);
-        backup.Mark(0, CardStatus.Known);
+        backup.ReviewCard(backup.Decks[0], backup.Decks[0].Cards[0], true);
         backup.CompleteFocus(1500);
         var loaded = StudyJournal.Load("broken JSON", "2026-12-06", backup.Serialize());
         Assert.False(loaded.IsTaskDone(0));
-        Assert.Equal(CardStatus.Known, loaded.CardAt(0));
+        Assert.Equal(CardStatus.Known, loaded.Decks[0].Cards[0].Status);
         Assert.Equal(1, loaded.Sessions);
     }
 
@@ -146,5 +146,138 @@ public sealed class StudyRoomTests
         var backup = new StudyJournal("2026-12-05");
         backup.ToggleTask(0);
         Assert.True(StudyJournal.Load(primary.Serialize(), "2026-12-05", backup.Serialize()).IsTaskDone(0));
+    }
+
+    [Fact]
+    public void VersionOneMigratesStarterStateWithoutGuessingReviewDates()
+    {
+        const string v1 = "{\"version\":1,\"day\":\"2026-12-05\",\"tasks\":[true,false,false,false]," +
+            "\"cards\":[1,2,0,0,0,0],\"sessions\":2,\"focusSeconds\":3000,\"language\":1,\"ambient\":true}";
+        var journal = StudyJournal.Load(v1, "2026-12-05");
+        Assert.True(journal.IsTaskDone(0));
+        Assert.Equal(2, journal.Sessions);
+        Assert.Equal(StudyLanguage.English, journal.Language);
+        Assert.True(journal.Ambient);
+        var starter = journal.Decks[0];
+        Assert.Equal(CardStatus.Known, starter.Cards[0].Status);
+        Assert.Equal(CardStatus.Unknown, starter.Cards[1].Status);
+        Assert.Equal(StudyJournal.CardCount, starter.DueCount(journal.Day));
+        Assert.Contains("\"version\":2", journal.Serialize());
+    }
+
+    [Fact]
+    public void PersonalTasksRoundTripStayCompleteAcrossDatesAndCanBeDeleted()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        Assert.False(journal.AddTask("  "));
+        Assert.True(journal.AddTask("  复习物理  "));
+        Assert.True(journal.ToggleTask(journal.PersonalTasks[0]));
+        var loaded = StudyJournal.Load(journal.Serialize(), "2026-12-06");
+        var task = Assert.Single(loaded.PersonalTasks);
+        Assert.Equal("复习物理", task.Title);
+        Assert.True(task.Done);
+        Assert.True(loaded.DeleteTask(task));
+        Assert.Empty(StudyJournal.Load(loaded.Serialize(), loaded.Day).PersonalTasks);
+    }
+
+    [Fact]
+    public void DeckCrudRoundTripsAndDeletedSelectionCannotBeReviewed()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        var deck = journal.CreateDeck("物理");
+        Assert.Null(deck.NextDue(journal.Day));
+        Assert.Null(deck.NextFutureDate(journal.Day));
+        Assert.True(journal.RenameDeck(deck, "数学"));
+        Assert.True(journal.AddCard(deck, "提示", "答案"));
+        Assert.True(journal.EditCard(deck, deck.Cards[0], "改题", "改答案"));
+        var loaded = StudyJournal.Load(journal.Serialize(), journal.Day);
+        deck = loaded.Decks[1];
+        Assert.Equal("数学", deck.Name(StudyLanguage.English));
+        var card = Assert.Single(deck.Cards);
+        Assert.Equal("改题", card.Front(StudyLanguage.English));
+        Assert.Equal("改答案", card.Back(StudyLanguage.Chinese));
+        Assert.True(loaded.DeleteCard(deck, card));
+        Assert.False(loaded.ReviewCard(deck, card, true));
+        Assert.Null(deck.NextDue(loaded.Day));
+        Assert.True(loaded.DeleteDeck(deck));
+        Assert.Single(StudyJournal.Load(loaded.Serialize(), loaded.Day).Decks);
+    }
+
+    [Fact]
+    public void SpacedDatesProgressAcrossMonthAndUnknownResetsInterval()
+    {
+        var journal = new StudyJournal("2026-12-31");
+        var deck = journal.Decks[0];
+        var card = deck.Cards[0];
+        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.Equal("2027-01-01", card.DueDate);
+        journal.StartDay("2027-01-01");
+        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.Equal("2027-01-04", card.DueDate);
+        journal.StartDay("2027-01-04");
+        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.Equal("2027-01-11", card.DueDate);
+        journal.StartDay("2027-01-11");
+        Assert.True(journal.ReviewCard(deck, card, false));
+        journal.StartDay("2027-01-12");
+        Assert.True(journal.ReviewCard(deck, card, true));
+        Assert.Equal("2027-01-13", card.DueDate);
+    }
+
+    private static readonly DateTime Utc = new DateTime(2026, 12, 5, 12, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(30, 60)]
+    [InlineData(-300, 90)]
+    public void RunningTimerRestoresElapsedTimeAndClampsBackwardClock(int away, int remaining)
+    {
+        var journal = new StudyJournal("2026-12-05");
+        var timer = new FocusTimer(100, 30);
+        timer.Toggle(0);
+        journal.SaveTimer(timer, 10, Utc);
+        var loaded = StudyJournal.Load(journal.Serialize(), journal.Day);
+        var reopened = new FocusTimer(100, 30);
+        loaded.RestoreTimer(reopened, 2, Utc.AddSeconds(away));
+        Assert.True(reopened.Running);
+        Assert.Equal(remaining, reopened.Remaining(2));
+        Assert.Equal(0, loaded.Sessions);
+    }
+
+    [Fact]
+    public void PausedTimerKeepsRemainingTimeAfterRestart()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        var timer = new FocusTimer(100, 30);
+        timer.Toggle(0);
+        timer.Toggle(25);
+        journal.SaveTimer(timer, 25, Utc);
+        var reopened = new FocusTimer(100, 30);
+        StudyJournal.Load(journal.Serialize(), journal.Day).RestoreTimer(reopened, 3, Utc.AddDays(1));
+        Assert.False(reopened.Running);
+        Assert.Equal(75, reopened.Remaining(3));
+    }
+
+    [Fact]
+    public void ExpiredFocusIsCreditedOnceAndExpiredBreakDoesNotCredit()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        var timer = new FocusTimer(100, 30);
+        timer.Toggle(0);
+        journal.SaveTimer(timer, 10, Utc);
+        journal = StudyJournal.Load(journal.Serialize(), journal.Day);
+        journal.RestoreTimer(timer, 0, Utc.AddSeconds(100));
+        Assert.Equal(1, journal.Sessions);
+        Assert.Equal(100, journal.FocusSeconds);
+        Assert.Equal(TimerPhase.Break, timer.Phase);
+        Assert.False(timer.Running);
+        journal = StudyJournal.Load(journal.Serialize(), journal.Day);
+        journal.RestoreTimer(timer, 0, Utc.AddSeconds(200));
+        Assert.Equal(1, journal.Sessions);
+        timer.Toggle(0);
+        journal.SaveTimer(timer, 0, Utc.AddSeconds(200));
+        journal = StudyJournal.Load(journal.Serialize(), journal.Day);
+        journal.RestoreTimer(timer, 0, Utc.AddSeconds(230));
+        Assert.Equal(TimerPhase.Focus, timer.Phase);
+        Assert.Equal(1, journal.Sessions);
     }
 }

@@ -46,7 +46,7 @@ namespace SpatialStudyRoom
                 if (state.phase == TouchPhase.Began && selected == null)
                 {
                     var target = state.targetObject;
-                    if (target != null && target.TryGetComponent(out StudyHit hit))
+                    if (target != null && target.TryGetComponent(out StudyHit hit) && Room.Allows(hit.Action, hit.Index))
                     {
                         Begin(hit, state.interactionId, state.currentPosition, false);
                         receivedCurrent = true;
@@ -127,7 +127,8 @@ namespace SpatialStudyRoom
             }
             var ray = PreviewCamera.ScreenPointToRay(mouse.position.ReadValue());
             if (selected == null && mouse.leftButton.wasPressedThisFrame &&
-                Physics.Raycast(ray, out var impact) && impact.collider.TryGetComponent(out StudyHit hit))
+                Physics.Raycast(ray, out var impact) && impact.collider.TryGetComponent(out StudyHit hit) &&
+                Room.Allows(hit.Action, hit.Index))
                 Begin(hit, 0, impact.point, true);
             if (!mouseGesture) return;
             var plane = new Plane(PreviewCamera.transform.forward, startHit);

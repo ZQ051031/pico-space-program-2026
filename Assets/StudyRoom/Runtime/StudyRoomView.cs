@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using SpatialStudyRoom.Core;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace SpatialStudyRoom
@@ -20,6 +21,8 @@ namespace SpatialStudyRoom
         private const string BackupKey = SaveKey + "-backup";
         public Caption[] Captions;
         public Text[] Tasks;
+        public Text TaskModeLabel;
+        public Text TaskPageLabel;
         public Text[] CardFront;
         public Text[] CardBack;
         public Text[] CardBadges;
@@ -33,15 +36,32 @@ namespace SpatialStudyRoom
         public Text ReviewLabel;
         public Text SelectionLabel;
         public Text NextLabel;
+        public Text DeckLabel;
+        public Text CardPageLabel;
         public Text[] MarkLabels;
         public Text AmbientLabel;
+        public GameObject TextDialog;
+        public Text DialogTitle;
+        public Text DialogValue;
 
         private StudyJournal journal;
         private string previousSave;
         private readonly FocusTimer timer = new FocusTimer();
         private readonly bool[] reversed = new bool[StudyJournal.CardCount];
         private readonly float[] angles = new float[StudyJournal.CardCount];
-        private int selectedCard = -1;
+        private StudyCard selectedCard;
+        private StudyDeck Deck => deckIndex < journal.Decks.Count ? journal.Decks[deckIndex] : null;
+        private int deckIndex;
+        private int cardPage;
+        private int taskPage;
+        private bool personal;
+        private StudyAction editing;
+        private string entry;
+        private string draftFront;
+        private bool enteringBack;
+        private TouchScreenKeyboard nativeKeyboard;
+        private Keyboard physicalKeyboard;
+        private bool ConfirmingDelete => editing == StudyAction.DeleteDeck || editing == StudyAction.DeleteCard;
         private int lastSecond = -1;
         private int visibleSegments = -1;
         private double nextDayCheck;
@@ -53,6 +73,9 @@ namespace SpatialStudyRoom
         {
             journal = StudyJournal.Load(PlayerPrefs.GetString(SaveKey), Today(), PlayerPrefs.GetString(BackupKey));
             previousSave = journal.Serialize();
+            journal.RestoreTimer(timer, Time.realtimeSinceStartupAsDouble, DateTime.UtcNow);
+            TextDialog.SetActive(false);
+            Save();
             ApplyAmbient();
             Refresh();
         }
@@ -62,6 +85,7 @@ namespace SpatialStudyRoom
             if (journal == null) return;
             var now = Time.realtimeSinceStartupAsDouble;
             Tick(now);
+            UpdateEntry();
             for (var i = 0; i < angles.Length; i++)
             {
                 var target = reversed[i] ? 180f : 0f;
@@ -81,53 +105,92 @@ namespace SpatialStudyRoom
         private void Tick(double now)
         {
             var previous = timer.Phase;
-            if (timer.Advance(now))
+            if (timer.Advance(now)) journal.CompleteFocus(timer.FocusSeconds);
+            if (timer.Phase != previous)
             {
-                journal.CompleteFocus(timer.FocusSeconds);
-                Save();
+                SaveTimer(now);
                 UpdateSummary();
+                UpdateTimerControls();
             }
-            if (timer.Phase != previous) UpdateTimerControls();
             UpdateTimer(now);
         }
 
         public void Act(StudyAction action, int index)
         {
-            if (journal == null) return;
+            if (!Allows(action, index)) return;
             var now = Time.realtimeSinceStartupAsDouble;
             Tick(now);
             switch (action)
             {
                 case StudyAction.Task:
                     journal.StartDay(Today());
-                    journal.ToggleTask(index);
+                    if (personal) journal.ToggleTask(journal.PersonalTasks[taskPage * Tasks.Length + index]);
+                    else journal.ToggleTask(index);
+                    break;
+                case StudyAction.TaskMode:
+                    personal = !personal;
+                    taskPage = 0;
+                    break;
+                case StudyAction.TaskPage:
+                    taskPage = (taskPage + 1) % TaskPages;
+                    break;
+                case StudyAction.DeleteTask:
+                    journal.DeleteTask(journal.PersonalTasks[taskPage * Tasks.Length + index]);
+                    taskPage = Math.Min(taskPage, TaskPages - 1);
                     break;
                 case StudyAction.Timer:
                     timer.Toggle(now);
+                    SaveTimer(now);
                     UpdateTimerControls();
                     return;
                 case StudyAction.Reset:
                     timer.Reset();
+                    SaveTimer(now);
                     UpdateTimerControls();
                     UpdateTimer(now);
                     return;
                 case StudyAction.Card:
-                    selectedCard = index;
+                    selectedCard = CardInSlot(index);
                     reversed[index] = !reversed[index];
                     UpdateSummary();
                     return;
                 case StudyAction.NextCard:
-                    var next = journal.NextPracticeCard(selectedCard);
-                    if (next < 0) return;
-                    selectedCard = next;
-                    reversed[next] = false;
-                    UpdateSummary();
-                    return;
+                    journal.StartDay(Today());
+                    selectedCard = Deck.NextDue(journal.Day);
+                    if (selectedCard != null)
+                    {
+                        for (var i = 0; i < Deck.Cards.Count; i++)
+                            if (Deck.Cards[i] == selectedCard) { cardPage = i / CardFront.Length; break; }
+                        ClearFlips();
+                    }
+                    break;
+                case StudyAction.DeckPage:
+                    deckIndex = (deckIndex + 1) % journal.Decks.Count;
+                    ResetCardPage(0);
+                    break;
+                case StudyAction.CardPage:
+                    ResetCardPage((cardPage + 1) % CardPages);
+                    break;
                 case StudyAction.Known:
                 case StudyAction.Unknown:
-                    if (selectedCard < 0) return;
-                    journal.Mark(selectedCard, action == StudyAction.Known ? CardStatus.Known : CardStatus.Unknown);
+                    journal.StartDay(Today());
+                    journal.ReviewCard(Deck, selectedCard, action == StudyAction.Known);
                     break;
+                case StudyAction.AddTask:
+                case StudyAction.AddDeck:
+                case StudyAction.RenameDeck:
+                case StudyAction.AddCard:
+                case StudyAction.EditCard:
+                case StudyAction.DeleteDeck:
+                case StudyAction.DeleteCard:
+                    BeginEntry(action);
+                    return;
+                case StudyAction.TextConfirm:
+                    ConfirmEntry();
+                    return;
+                case StudyAction.TextCancel:
+                    EndEntry();
+                    return;
                 case StudyAction.Ambient:
                     journal.Ambient = !journal.Ambient;
                     ApplyAmbient();
@@ -136,7 +199,7 @@ namespace SpatialStudyRoom
                     journal.Language = journal.Language == StudyLanguage.Chinese ? StudyLanguage.English : StudyLanguage.Chinese;
                     break;
                 case StudyAction.Exit:
-                    Save();
+                    SaveTimer(now);
                     Application.Quit();
                     return;
                 default:
@@ -146,16 +209,240 @@ namespace SpatialStudyRoom
             Refresh();
         }
 
+        public bool Allows(StudyAction action, int index)
+        {
+            if (journal == null) return false;
+            if (editing != StudyAction.None) return action == StudyAction.TextConfirm || action == StudyAction.TextCancel;
+            switch (action)
+            {
+                case StudyAction.Task: return !personal || taskPage * Tasks.Length + index < journal.PersonalTasks.Count;
+                case StudyAction.DeleteTask: return personal && taskPage * Tasks.Length + index < journal.PersonalTasks.Count;
+                case StudyAction.AddTask: return journal.PersonalTasks.Count < StudyJournal.MaxTasks;
+                case StudyAction.AddDeck: return journal.Decks.Count < StudyJournal.MaxDecks;
+                case StudyAction.DeckPage: return journal.Decks.Count > 1;
+                case StudyAction.Card: return CardInSlot(index) != null;
+                case StudyAction.CardPage: return CardPages > 1;
+                case StudyAction.NextCard:
+                case StudyAction.DeleteDeck:
+                case StudyAction.RenameDeck: return Deck != null;
+                case StudyAction.AddCard: return Deck != null && Deck.Cards.Count < StudyJournal.MaxCards;
+                case StudyAction.EditCard:
+                case StudyAction.DeleteCard:
+                case StudyAction.Known:
+                case StudyAction.Unknown: return selectedCard != null;
+                case StudyAction.TextConfirm:
+                case StudyAction.TextCancel: return false;
+                default: return true;
+            }
+        }
+
+        private int TaskPages => personal ? Math.Max(1, (journal.PersonalTasks.Count + Tasks.Length - 1) / Tasks.Length) : 1;
+        private int CardPages => Math.Max(1, ((Deck?.Cards.Count ?? 0) + CardFront.Length - 1) / CardFront.Length);
+
+        private StudyCard CardInSlot(int slot)
+        {
+            var index = cardPage * CardFront.Length + slot;
+            return Deck != null && index < Deck.Cards.Count ? Deck.Cards[index] : null;
+        }
+
+        private void ClearFlips()
+        {
+            Array.Clear(reversed, 0, reversed.Length);
+            Array.Clear(angles, 0, angles.Length);
+            foreach (var face in CardFaces) face.localRotation = Quaternion.identity;
+        }
+
+        private void ResetCardPage(int page)
+        {
+            cardPage = page;
+            selectedCard = null;
+            ClearFlips();
+        }
+
+        private void BeginEntry(StudyAction action)
+        {
+            editing = action;
+            enteringBack = false;
+            entry = action == StudyAction.RenameDeck ? Deck.Name(journal.Language) :
+                action == StudyAction.EditCard ? selectedCard.Front(journal.Language) : "";
+            TextDialog.SetActive(true);
+            OpenEntry();
+        }
+
+        private void OpenEntry()
+        {
+            switch (editing)
+            {
+                case StudyAction.AddTask: DialogTitle.text = Say("任务名称", "Task name"); break;
+                case StudyAction.AddDeck:
+                case StudyAction.RenameDeck: DialogTitle.text = Say("卡组名称", "Deck name"); break;
+                case StudyAction.DeleteDeck: DialogTitle.text = Say("删除此卡组及所有卡片？", "Delete this deck and all its cards?"); break;
+                case StudyAction.DeleteCard: DialogTitle.text = Say("删除这张卡片？", "Delete this card?"); break;
+                default: DialogTitle.text = enteringBack ? Say("背面答案", "Back answer") : Say("正面题目", "Front prompt"); break;
+            }
+            if (!ConfirmingDelete && TouchScreenKeyboard.isSupported)
+                nativeKeyboard = TouchScreenKeyboard.Open(entry, TouchScreenKeyboardType.Default,
+                    false, false, false, false, "", StudyJournal.MaxText);
+            ShowEntry();
+        }
+
+        private void UpdateEntry()
+        {
+            if (editing == StudyAction.None || ConfirmingDelete) return;
+            if (nativeKeyboard != null)
+            {
+                if (entry != nativeKeyboard.text) { entry = nativeKeyboard.text; ShowEntry(); }
+                switch (nativeKeyboard.status)
+                {
+                    case TouchScreenKeyboard.Status.Done: ConfirmEntry(); break;
+                    case TouchScreenKeyboard.Status.Canceled: EndEntry(); break;
+                    case TouchScreenKeyboard.Status.LostFocus:
+                        CloseKeyboard();
+                        ShowEntry();
+                        break;
+                }
+                return;
+            }
+            var keyboard = Keyboard.current;
+            if (keyboard != physicalKeyboard)
+            {
+                CloseKeyboard();
+                physicalKeyboard = keyboard;
+                if (physicalKeyboard != null) physicalKeyboard.onTextInput += ReceiveCharacter;
+            }
+            if (keyboard == null) return;
+            if (keyboard.escapeKey.wasPressedThisFrame) EndEntry();
+            else if (keyboard.enterKey.wasPressedThisFrame) ConfirmEntry();
+            else if (keyboard.backspaceKey.wasPressedThisFrame && entry.Length != 0)
+            {
+                var end = entry.Length - 1;
+                if (end > 0 && char.IsSurrogatePair(entry[end - 1], entry[end])) end--;
+                entry = entry.Substring(0, end);
+                ShowEntry();
+            }
+        }
+
+        private void ReceiveCharacter(char value)
+        {
+            if (char.IsControl(value) || entry.Length >= StudyJournal.MaxText) return;
+            entry += value;
+            ShowEntry();
+        }
+
+        private void ShowEntry()
+        {
+            DialogValue.text = ConfirmingDelete ? "" : string.IsNullOrEmpty(entry) ?
+                Say("可使用实体键盘", "A physical keyboard also works") : entry;
+        }
+
+        private void ConfirmEntry()
+        {
+            if (!ConfirmingDelete)
+            {
+                if (nativeKeyboard != null) entry = nativeKeyboard.text;
+                entry = entry?.Trim() ?? "";
+                if (entry.Length == 0 || entry.Length > StudyJournal.MaxText)
+                {
+                    CloseKeyboard();
+                    OpenEntry();
+                    DialogValue.text = Say("请输入一至八十个字符", "Enter 1 to 80 characters");
+                    return;
+                }
+            }
+            switch (editing)
+            {
+                case StudyAction.AddTask:
+                    if (journal.AddTask(entry))
+                    {
+                        personal = true;
+                        taskPage = TaskPages - 1;
+                    }
+                    break;
+                case StudyAction.AddDeck:
+                    if (journal.CreateDeck(entry) != null)
+                    {
+                        deckIndex = journal.Decks.Count - 1;
+                        ResetCardPage(0);
+                    }
+                    break;
+                case StudyAction.RenameDeck:
+                    journal.RenameDeck(Deck, entry);
+                    break;
+                case StudyAction.DeleteDeck:
+                    journal.DeleteDeck(Deck);
+                    deckIndex = Math.Max(0, Math.Min(deckIndex, journal.Decks.Count - 1));
+                    ResetCardPage(0);
+                    break;
+                case StudyAction.DeleteCard:
+                    journal.DeleteCard(Deck, selectedCard);
+                    ResetCardPage(Math.Min(cardPage, CardPages - 1));
+                    break;
+                case StudyAction.AddCard:
+                case StudyAction.EditCard:
+                    if (!enteringBack)
+                    {
+                        draftFront = entry;
+                        enteringBack = true;
+                        entry = editing == StudyAction.EditCard ? selectedCard.Back(journal.Language) : "";
+                        CloseKeyboard();
+                        OpenEntry();
+                        return;
+                    }
+                    if (editing == StudyAction.AddCard)
+                    {
+                        if (journal.AddCard(Deck, draftFront, entry)) ResetCardPage(CardPages - 1);
+                    }
+                    else if (journal.EditCard(Deck, selectedCard, draftFront, entry))
+                    {
+                        ClearFlips();
+                    }
+                    break;
+            }
+            EndEntry();
+            Save();
+            Refresh();
+        }
+
+        private void CloseKeyboard()
+        {
+            if (nativeKeyboard != null) nativeKeyboard.active = false;
+            nativeKeyboard = null;
+            if (physicalKeyboard != null) physicalKeyboard.onTextInput -= ReceiveCharacter;
+            physicalKeyboard = null;
+        }
+
+        private void EndEntry()
+        {
+            CloseKeyboard();
+            editing = StudyAction.None;
+            TextDialog.SetActive(false);
+        }
+
+        private void OnDisable()
+        {
+            if (editing != StudyAction.None) EndEntry();
+        }
+
         private void Refresh()
         {
             foreach (var caption in Captions) caption.Label.text = Say(caption.Zh, caption.En);
+            TaskModeLabel.text = personal ? Say("我的任务", "My tasks") : Say("每日清单", "Daily checklist");
+            TaskPageLabel.text = (taskPage + 1) + "/" + TaskPages;
             for (var i = 0; i < Tasks.Length; i++)
-                Tasks[i].text = (journal.IsTaskDone(i) ? "✓   " : "○   ") +
-                    Say(StudyText.TasksZh[i], StudyText.TasksEn[i]);
+            {
+                var index = taskPage * Tasks.Length + i;
+                Tasks[i].text = !personal ? (journal.IsTaskDone(i) ? "✓  " : "○  ") +
+                    Say(StudyText.TasksZh[i], StudyText.TasksEn[i]) : index < journal.PersonalTasks.Count ?
+                    (journal.PersonalTasks[index].Done ? "✓  " : "○  ") + journal.PersonalTasks[index].Title :
+                    i == 0 ? Say("添加一项任务", "Add a task") : "";
+            }
+            DeckLabel.text = Deck?.Name(journal.Language) ?? Say("还没有卡组", "No decks yet");
+            CardPageLabel.text = (cardPage + 1) + "/" + CardPages;
             for (var i = 0; i < CardFront.Length; i++)
             {
-                CardFront[i].text = Say(StudyText.FrontZh[i], StudyText.FrontEn[i]);
-                CardBack[i].text = Say(StudyText.BackZh[i], StudyText.BackEn[i]);
+                var card = CardInSlot(i);
+                CardFront[i].text = card?.Front(journal.Language) ?? "";
+                CardBack[i].text = card?.Back(journal.Language) ?? "";
             }
             AmbientLabel.text = journal.Ambient ? Say("环境声  开", "Ambient  On") : Say("环境声  关", "Ambient  Off");
             UpdateSummary();
@@ -165,30 +452,32 @@ namespace SpatialStudyRoom
 
         private void UpdateSummary()
         {
-            var known = journal.Count(CardStatus.Known);
-            var unknown = journal.Count(CardStatus.Unknown);
+            var due = Deck?.DueCount(journal.Day) ?? 0;
+            var next = Deck?.NextFutureDate(journal.Day);
+            var total = Deck?.Cards.Count ?? 0;
+            var known = 0;
+            for (var i = 0; i < total; i++)
+                if (Deck.Cards[i].Status == CardStatus.Known) known++;
             StatsLabel.text = Say("专注次数  ", "Focus sessions  ") + journal.Sessions +
                 "\n" + Say("专注分钟  ", "Focus minutes  ") + (journal.FocusSeconds / 60);
-            ReviewLabel.text = Say("已复习 ", "Reviewed ") + (known + unknown) + "/" + StudyJournal.CardCount +
-                "  ·  " + Say("已掌握 ", "Known ") + known;
+            ReviewLabel.text = Say("到期 ", "Due ") + due + "  ·  " + Say("掌握 ", "Known ") + known + "/" + total +
+                (next == null ? "" : "\n" + Say("下次 ", "Next ") + next);
             for (var i = 0; i < CardBadges.Length; i++)
             {
-                var status = journal.CardAt(i);
-                CardBadges[i].color = i == selectedCard ? new Color32(201, 245, 170, 255) :
+                var card = CardInSlot(i);
+                var selected = card != null && card == selectedCard;
+                CardBadges[i].color = selected ? new Color32(201, 245, 170, 255) :
                     new Color32(206, 225, 216, 255);
-                CardBadges[i].text = (i == selectedCard ? "→ " : "") + MarkText(status);
+                CardBadges[i].text = card == null ? "" : (selected ? "→ " : "") + MarkText(card.Status);
             }
-            NextLabel.text = known == StudyJournal.CardCount ? Say("全部掌握", "All known") :
-                Say("下一张", "Next card");
-            NextLabel.color = known == StudyJournal.CardCount ? InactiveInk : ActiveInk;
-            foreach (var label in MarkLabels) label.color = selectedCard < 0 ? InactiveInk : ActiveInk;
-            if (selectedCard < 0)
-            {
-                SelectionLabel.text = Say("点按卡片开始", "Tap a card to begin");
-                return;
-            }
-            SelectionLabel.text = Say(StudyText.FrontZh[selectedCard], StudyText.FrontEn[selectedCard]) +
-                "  ·  " + MarkText(journal.CardAt(selectedCard));
+            NextLabel.text = due == 0 ? Say("暂无到期", "None due") : Say("下一张到期卡", "Next due");
+            NextLabel.color = due == 0 ? InactiveInk : ActiveInk;
+            foreach (var label in MarkLabels)
+                label.color = selectedCard != null && selectedCard.IsDue(journal.Day) ? ActiveInk : InactiveInk;
+            SelectionLabel.text = total == 0 ? Say("新增卡片开始", "Add a card to begin") :
+                selectedCard == null ? Say("选择卡片或开始复习", "Select a card or review") :
+                selectedCard.Front(journal.Language) + "  ·  " + (selectedCard.IsDue(journal.Day) ?
+                    Say("已到期", "Due") : selectedCard.DueDate);
         }
 
         private static readonly Color32 ActiveInk = new Color32(244, 249, 235, 255);
@@ -242,7 +531,21 @@ namespace SpatialStudyRoom
 
         private void OnApplicationPause(bool paused)
         {
-            if (!paused && journal != null) Tick(Time.realtimeSinceStartupAsDouble);
+            if (journal == null) return;
+            var now = Time.realtimeSinceStartupAsDouble;
+            Tick(now);
+            if (paused) SaveTimer(now);
+        }
+
+        private void OnApplicationQuit()
+        {
+            if (journal != null) SaveTimer(Time.realtimeSinceStartupAsDouble);
+        }
+
+        private void SaveTimer(double now)
+        {
+            journal.SaveTimer(timer, now, DateTime.UtcNow);
+            Save();
         }
     }
 }

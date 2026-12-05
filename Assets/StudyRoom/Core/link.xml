@@ -3,5 +3,10 @@
     <type fullname="SpatialStudyRoom.Core.StudyJournal" preserve="all" />
     <type fullname="SpatialStudyRoom.Core.CardStatus" preserve="all" />
     <type fullname="SpatialStudyRoom.Core.StudyLanguage" preserve="all" />
+    <type fullname="SpatialStudyRoom.Core.PersonalTask" preserve="all" />
+    <type fullname="SpatialStudyRoom.Core.StudyDeck" preserve="all" />
+    <type fullname="SpatialStudyRoom.Core.StudyCard" preserve="all" />
+    <type fullname="SpatialStudyRoom.Core.TimerCheckpoint" preserve="all" />
+    <type fullname="SpatialStudyRoom.Core.TimerPhase" preserve="all" />
   </assembly>
 </linker>
