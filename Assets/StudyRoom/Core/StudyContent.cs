@@ -47,6 +47,9 @@ namespace SpatialStudyRoom.Core
         public string DueDate => due;
         public bool IsDue(string today) => due == null || string.CompareOrdinal(due, today) <= 0;
 
+        internal bool ComesBefore(StudyCard other) => other == null || due != null &&
+            (other.due == null || string.CompareOrdinal(due, other.due) < 0);
+
         internal bool Valid => (templateIndex >= 0 && templateIndex < StudyJournal.CardCount && front == null && back == null ||
             templateIndex == -1 && StudyJournal.ValidText(front) && StudyJournal.ValidText(back)) &&
             Enum.IsDefined(typeof(CardStatus), Status) && level >= 0 && level <= Intervals.Length &&
@@ -101,9 +104,7 @@ namespace SpatialStudyRoom.Core
         {
             StudyCard next = null;
             foreach (var card in cards)
-                if (card.IsDue(day) && (next == null ||
-                    next.DueDate == null && card.DueDate != null ||
-                    card.DueDate != null && string.CompareOrdinal(card.DueDate, next.DueDate) < 0))
+                if (card.IsDue(day) && card.ComesBefore(next))
                     next = card;
             return next;
         }
@@ -115,6 +116,22 @@ namespace SpatialStudyRoom.Core
                 if (!card.IsDue(day) && (earliest == null || string.CompareOrdinal(card.DueDate, earliest) < 0))
                     earliest = card.DueDate;
             return earliest;
+        }
+    }
+
+    public readonly struct ReviewQueue
+    {
+        public int DueCount { get; }
+        public string NextFutureDate { get; }
+        public int DeckIndex { get; }
+        public StudyCard Card { get; }
+
+        internal ReviewQueue(int dueCount, string nextFutureDate, int deckIndex, StudyCard card)
+        {
+            DueCount = dueCount;
+            NextFutureDate = nextFutureDate;
+            DeckIndex = deckIndex;
+            Card = card;
         }
     }
 }

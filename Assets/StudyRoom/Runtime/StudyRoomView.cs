@@ -156,9 +156,11 @@ namespace SpatialStudyRoom
                     return;
                 case StudyAction.NextCard:
                     journal.StartDay(Today());
-                    selectedCard = Deck.NextDue(journal.Day);
-                    if (selectedCard != null)
+                    var queue = journal.GetReviewQueue();
+                    if (queue.Card != null)
                     {
+                        deckIndex = queue.DeckIndex;
+                        selectedCard = queue.Card;
                         for (var i = 0; i < Deck.Cards.Count; i++)
                             if (Deck.Cards[i] == selectedCard) { cardPage = i / CardFront.Length; break; }
                         ClearFlips();
@@ -222,7 +224,7 @@ namespace SpatialStudyRoom
                 case StudyAction.DeckPage: return journal.Decks.Count > 1;
                 case StudyAction.Card: return CardInSlot(index) != null;
                 case StudyAction.CardPage: return CardPages > 1;
-                case StudyAction.NextCard:
+                case StudyAction.NextCard: return journal.Decks.Count != 0;
                 case StudyAction.DeleteDeck:
                 case StudyAction.RenameDeck: return Deck != null;
                 case StudyAction.AddCard: return Deck != null && Deck.Cards.Count < StudyJournal.MaxCards;
@@ -452,16 +454,16 @@ namespace SpatialStudyRoom
 
         private void UpdateSummary()
         {
-            var due = Deck?.DueCount(journal.Day) ?? 0;
-            var next = Deck?.NextFutureDate(journal.Day);
+            var queue = journal.GetReviewQueue();
             var total = Deck?.Cards.Count ?? 0;
             var known = 0;
             for (var i = 0; i < total; i++)
                 if (Deck.Cards[i].Status == CardStatus.Known) known++;
             StatsLabel.text = Say("专注次数  ", "Focus sessions  ") + journal.Sessions +
                 "\n" + Say("专注分钟  ", "Focus minutes  ") + (journal.FocusSeconds / 60);
-            ReviewLabel.text = Say("到期 ", "Due ") + due + "  ·  " + Say("掌握 ", "Known ") + known + "/" + total +
-                (next == null ? "" : "\n" + Say("下次 ", "Next ") + next);
+            ReviewLabel.text = Say("全局到期 ", "Due across decks ") + queue.DueCount +
+                "  ·  " + Say("本组掌握 ", "Known here ") + known + "/" + total +
+                (queue.NextFutureDate == null ? "" : "\n" + Say("下次 ", "Next ") + queue.NextFutureDate);
             for (var i = 0; i < CardBadges.Length; i++)
             {
                 var card = CardInSlot(i);
@@ -470,8 +472,8 @@ namespace SpatialStudyRoom
                     new Color32(206, 225, 216, 255);
                 CardBadges[i].text = card == null ? "" : (selected ? "→ " : "") + MarkText(card.Status);
             }
-            NextLabel.text = due == 0 ? Say("暂无到期", "None due") : Say("下一张到期卡", "Next due");
-            NextLabel.color = due == 0 ? InactiveInk : ActiveInk;
+            NextLabel.text = queue.DueCount == 0 ? Say("暂无到期", "None due") : Say("跨组复习", "Review all decks");
+            NextLabel.color = queue.DueCount == 0 ? InactiveInk : ActiveInk;
             foreach (var label in MarkLabels)
                 label.color = selectedCard != null && selectedCard.IsDue(journal.Day) ? ActiveInk : InactiveInk;
             SelectionLabel.text = total == 0 ? Say("新增卡片开始", "Add a card to begin") :

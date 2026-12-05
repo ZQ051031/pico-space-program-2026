@@ -126,6 +126,29 @@ namespace SpatialStudyRoom.Core
         public bool ReviewCard(StudyDeck deck, StudyCard card, bool known) =>
             ContainsCard(deck, card) && card.Review(known, day);
 
+        public ReviewQueue GetReviewQueue()
+        {
+            var count = 0;
+            var deckIndex = -1;
+            StudyCard candidate = null;
+            string nextDate = null;
+            for (var i = 0; i < decks.Count; i++)
+            {
+                var deck = decks[i];
+                count += deck.DueCount(day);
+                var next = deck.NextDue(day);
+                if (next != null && next.ComesBefore(candidate))
+                {
+                    candidate = next;
+                    deckIndex = i;
+                }
+                var date = deck.NextFutureDate(day);
+                if (date != null && (nextDate == null || string.CompareOrdinal(date, nextDate) < 0))
+                    nextDate = date;
+            }
+            return new ReviewQueue(count, nextDate, deckIndex, candidate);
+        }
+
         public void SaveTimer(FocusTimer timer, double now, DateTime utc) => checkpoint = timer.Capture(now, utc);
 
         public void RestoreTimer(FocusTimer timer, double now, DateTime utc)

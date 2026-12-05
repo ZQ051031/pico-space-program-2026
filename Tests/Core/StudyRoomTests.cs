@@ -5,6 +5,48 @@ using Xunit;
 public sealed class StudyRoomTests
 {
     [Fact]
+    public void RoomQueueFindsOldestDueInAnotherDeckBeforeNewCards()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        var other = journal.CreateDeck("Physics");
+        journal.AddCard(other, "Prompt", "Answer");
+        journal.ReviewCard(other, other.Cards[0], true);
+        journal.StartDay("2026-12-07");
+        var queue = journal.GetReviewQueue();
+        Assert.Equal(7, queue.DueCount);
+        Assert.Equal(1, queue.DeckIndex);
+        Assert.Same(other.Cards[0], queue.Card);
+        journal.ReviewCard(other, queue.Card, true);
+        queue = journal.GetReviewQueue();
+        Assert.Equal(6, queue.DueCount);
+        Assert.Equal(0, queue.DeckIndex);
+        Assert.Equal("2026-12-10", queue.NextFutureDate);
+    }
+
+    [Fact]
+    public void RoomQueueReportsEarliestFutureDateAndNoCandidateWhenCaughtUp()
+    {
+        var journal = new StudyJournal("2026-12-05");
+        journal.DeleteDeck(journal.Decks[0]);
+        Assert.Equal(-1, journal.GetReviewQueue().DeckIndex);
+        var first = journal.CreateDeck("First");
+        var second = journal.CreateDeck("Second");
+        journal.AddCard(first, "One", "1");
+        journal.AddCard(second, "Two", "2");
+        journal.ReviewCard(first, first.Cards[0], true);
+        journal.ReviewCard(second, second.Cards[0], true);
+        journal.StartDay("2026-12-06");
+        Assert.Equal(0, journal.GetReviewQueue().DeckIndex);
+        journal.ReviewCard(first, first.Cards[0], true);
+        journal.ReviewCard(second, second.Cards[0], false);
+        var queue = journal.GetReviewQueue();
+        Assert.Equal(0, queue.DueCount);
+        Assert.Null(queue.Card);
+        Assert.Equal(-1, queue.DeckIndex);
+        Assert.Equal("2026-12-07", queue.NextFutureDate);
+    }
+
+    [Fact]
     public void PauseAndResumeRetainTimeAndProgress()
     {
         var timer = new FocusTimer(10, 5);
